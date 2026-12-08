@@ -7,7 +7,8 @@ defmodule Gralkor.Lens.Store do
   processes should use this capability rather than choose Graphiti group IDs
   themselves.
 
-  Global provenance is attached by the storage adapter and does not need to be
+  An episode added through a Store bound to a reference time is dated by that
+  time. Global provenance is attached by the storage adapter and does not need to be
   supplied by the process.
   """
 
@@ -15,12 +16,13 @@ defmodule Gralkor.Lens.Store do
   alias Gralkor.IngestedRepresentation
 
   @enforce_keys [:operator_id, :lens]
-  defstruct [:operator_id, :lens, :source_kind, :representation_collector]
+  defstruct [:operator_id, :lens, :source_kind, :reference_time, :representation_collector]
 
   @type t :: %__MODULE__{
           operator_id: String.t(),
           lens: Lens.t(),
           source_kind: Gralkor.Ingest.source_kind() | nil,
+          reference_time: DateTime.t() | nil,
           representation_collector: (IngestedRepresentation.t() -> any()) | nil
         }
 

@@ -6,9 +6,10 @@ defmodule Gralkor.Search do
   read (`destinations`, default every accessible registered Destination), the
   writers whose memory to read (`writers`, default every writer) or to leave
   out (`excluded_writers`, default none), ontology filters (`entity_types`,
-  `edge_types`, default no filter), and an earliest creation time (`since`,
-  default none). The packaged `personal` Destination resolves only to the
-  current `operator_id`'s graph.
+  `edge_types`, default no filter), an earliest creation time (`since`,
+  default none), and an earliest event time (`happened_since`, default
+  none). The packaged `personal` Destination resolves only to the current
+  `operator_id`'s graph.
 
   Every search returns everything relevant: one Graphiti search per selected
   Destination ranks that Destination's facts, nodes, and episodes together.
@@ -93,6 +94,25 @@ defmodule Gralkor.Search do
   Any other value raises `ArgumentError`, naming `since` and the value, before
   any Destination is searched.
 
+  ## Earliest event time
+
+  `happened_since` is a `DateTime`. It keeps memory that tells of a time at or
+  after it, whenever that memory was written:
+
+  * an episode by its reference time (`valid_at`): the `reference_time` given
+    to `Gralkor.Ingest`, else the time it was written;
+  * a fact by the time it became true (`valid_at`), else the reference time of
+    the episode it was drawn from, else its creation time;
+  * an entity by its creation time, because an entity records no other time.
+
+  Without it, memory that tells of any time can be returned. On Graphiti the
+  restriction is decided inside the same graph queries as `since` and the
+  writer restrictions, before ranking and the per-Destination limits, through
+  the range indexes of those times, so memory that tells of an earlier time
+  cannot crowd it out. `since`, entity and edge type filters, and writers
+  further restrict what remains. Any other value raises `ArgumentError`, naming
+  `happened_since` and the value, before any Destination is searched.
+
   ## Removed fields
 
   `result_type`, `artefact_id`, and `max_results` (removed in 12.0.0) and
@@ -150,6 +170,7 @@ defmodule Gralkor.Search do
     entity_types: [],
     edge_types: [],
     since: nil,
+    happened_since: nil,
     result_type: nil,
     artefact_id: nil,
     max_results: nil,
@@ -162,7 +183,8 @@ defmodule Gralkor.Search do
   One search request. Empty `destinations` means every accessible registered
   Destination; empty `writers` means every writer; empty `excluded_writers`
   means nothing is excluded; empty `entity_types` and `edge_types` mean no
-  filter; a `nil` `since` means memory created at any time. The removed keys
+  filter; a `nil` `since` means memory created at any time; a `nil`
+  `happened_since` means memory that tells of any time. The removed keys
   must stay `nil`.
   """
   @type t :: %__MODULE__{
@@ -174,6 +196,7 @@ defmodule Gralkor.Search do
           entity_types: [String.t()],
           edge_types: [String.t()],
           since: DateTime.t() | nil,
+          happened_since: DateTime.t() | nil,
           result_type: nil,
           artefact_id: nil,
           max_results: nil,

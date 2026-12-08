@@ -31,3 +31,9 @@ when in-memory Destination storage is searched with an earliest creation time
   and only facts drawn from those episodes are returned
   and no nodes are returned
   and included and excluded writers further restrict the remaining episodes
+
+when in-memory Destination storage is searched with an earliest event time
+  then only episodes whose reference time is at or after that time are returned
+  and an episode with no reference time is returned only when it was stored at or after that time
+  and only facts drawn from those episodes are returned
+  and an earliest creation time and included and excluded writers further restrict the remaining episodes

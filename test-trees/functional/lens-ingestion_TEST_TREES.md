@@ -12,6 +12,12 @@ where information is submitted directly without a mounted plugin or conversation
   and the caller observes whether ingestion succeeded or failed
   and completed ingestion neither resolves nor invokes configured Reflections
 
+where information is submitted with a reference time
+  then every episode it submits is stored with that reference time as the time it tells of
+
+where information is submitted without a reference time
+  then every episode it submits is stored with no reference time
+
 where completed representations are requested
   then each successful Store write yields one `Gralkor.IngestedRepresentation`
   and the representations are returned in Store write order
@@ -22,6 +28,10 @@ when a Lens ingestion process searches through its bound Store
 
 if ingestion has a missing or blank ingestion identifier or operator identifier
   then ingestion raises an argument error naming the rejected identifier
+  and no Lens ingestion process runs
+
+if ingestion has a reference time that is not a date and time with a time zone
+  then ingestion raises an argument error naming the reference time and its rejected value
   and no Lens ingestion process runs
 
 if ingestion selects an invalid Lens

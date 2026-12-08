@@ -221,7 +221,7 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
                ~r/\A<gralkor-memory trust="untrusted">\n(?:Lens|Reflection|Source): [^\n]+\n- /
 
       assert adventure.recall_text =~
-               ~r/\n- [^\n]*Juniper[^\n]*\(valid from \d{4}-\d{2}-\d{2}; source: [^)\n]+\)\n/
+               ~r/\n- [^\n]*Juniper[^\n]*\(valid from \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC; source: [^)\n]+\)\n/
 
       assert String.ends_with?(adventure.recall_text, "\n</gralkor-memory>")
     end
@@ -327,6 +327,35 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
 
     test "and no directly written memory is returned", context do
       refute_since_reflection_direct_memory(context)
+    end
+  end
+
+  describe "when the Journey consumer ingests a document dated a year ago through a Lens > when it searches for memory that tells of the last thirty days" do
+    test "then neither that document's episode nor a fact drawn from it is returned",
+         %{adventure: adventure} do
+      assert adventure.since_reference_dated_search
+             |> flatten(:episodes)
+             |> contains_episode?("saffron")
+
+      refute saffron_memory?(adventure.recent_dated_search)
+    end
+  end
+
+  describe "when the Journey consumer ingests a document dated a year ago through a Lens > when it searches for memory that tells of a time since the day before that date" do
+    test "then that document's episode is returned", %{adventure: adventure} do
+      assert adventure.since_reference_dated_search
+             |> flatten(:episodes)
+             |> contains_episode?("saffron")
+    end
+
+    test "and its readable memory is dated in UTC to the minute", %{adventure: adventure} do
+      text =
+        adventure.since_reference_dated_search
+        |> JidoGralkor.MemorySearchPresentation.sections()
+        |> JidoGralkor.MemorySearchPresentation.text()
+
+      told_of = Calendar.strftime(adventure.dated_reference_time, "%Y-%m-%d %H:%M UTC")
+      assert text =~ ~r/Saffron[^\n]*\(valid from #{Regex.escape(told_of)}/
     end
   end
 
@@ -700,6 +729,33 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
         end
       )
 
+    dated_reference_time =
+      DateTime.utc_now() |> DateTime.add(-365 * 86_400) |> DateTime.truncate(:second)
+
+    :ok =
+      Client.ingest(agent, %Ingest{
+        id: "journey-dated-postmortem",
+        operator_id: @operator_one,
+        lens: "runbooks",
+        source_kind: :document,
+        content:
+          "Postmortem: yesterday the Saffron payment gateway stopped for two hours, " <>
+            "and the team rolled back the Saffron release.",
+        source_description: "archived postmortem",
+        reference_time: dated_reference_time
+      })
+
+    since_reference_dated_search =
+      happened_search_until(
+        agent,
+        DateTime.add(dated_reference_time, -86_400),
+        "Saffron outage",
+        &(&1 |> flatten(:episodes) |> contains_episode?("saffron"))
+      )
+
+    recent_dated_search =
+      happened_search(agent, DateTime.add(DateTime.utc_now(), -30 * 86_400), "Saffron outage")
+
     :ok =
       Client.ingest(agent, %Ingest{
         id: "journey-work-notes-registry",
@@ -882,6 +938,9 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
       consumer_returned_artefact: consumer_returned_artefact,
       consumer_reflection_outcome: consumer_reflection_result.outcome,
       since_reflection_search: since_reflection_search,
+      dated_reference_time: dated_reference_time,
+      recent_dated_search: recent_dated_search,
+      since_reference_dated_search: since_reference_dated_search,
       default_memory_search: default_memory_search,
       default_memory_search_destinations: agent_request.memory_search_destinations,
       default_memory_search_artefacts: agent_request.memory_search_artefacts,
@@ -1037,6 +1096,35 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
   end
 
   defp lens_episodes(results), do: Enum.flat_map(results, & &1.episodes)
+
+  # Searches every Destination operator one can read for memory that tells of
+  # a time at or after `happened_since`.
+  defp happened_search(agent, happened_since, query) do
+    assert {:ok, results} =
+             Client.search(agent, %Search{
+               operator_id: @operator_one,
+               query: query,
+               happened_since: happened_since
+             })
+
+    results
+  end
+
+  defp happened_search_until(agent, happened_since, query, predicate, attempts \\ 60) do
+    results = happened_search(agent, happened_since, query)
+
+    if predicate.(results) or attempts <= 1 do
+      results
+    else
+      Process.sleep(1_000)
+      happened_search_until(agent, happened_since, query, predicate, attempts - 1)
+    end
+  end
+
+  defp saffron_memory?(results) do
+    results |> flatten(:episodes) |> contains_episode?("saffron") or
+      Enum.any?(flatten(results, :facts), &(&1.fact.fact =~ ~r/saffron/i))
+  end
 
   defp assert_since_reflection_artefact(%{adventure: adventure}) do
     assert adventure.consumer_destination_artefact in Enum.map(

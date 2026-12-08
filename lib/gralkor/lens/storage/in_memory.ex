@@ -13,7 +13,8 @@ defmodule Gralkor.Lens.Storage.InMemory do
           required(:content) => String.t(),
           required(:lens) => String.t(),
           required(:source_description) => String.t(),
-          required(:stored_at) => DateTime.t()
+          required(:stored_at) => DateTime.t(),
+          required(:reference_time) => DateTime.t() | nil
         }
   @type key :: String.t()
   @type state :: %{key() => [episode()]}
@@ -33,7 +34,7 @@ defmodule Gralkor.Lens.Storage.InMemory do
   def add_episode(%Store{} = store, content, source_description) do
     GenServer.call(
       __MODULE__,
-      {:add, key(store), episode(content, store.lens, source_description)}
+      {:add, key(store), episode(content, store, source_description)}
     )
   end
 
@@ -56,13 +57,14 @@ defmodule Gralkor.Lens.Storage.InMemory do
     {:reply, Map.get(state, key, []), state}
   end
 
-  @spec episode(String.t(), Lens.t(), String.t()) :: episode()
-  defp episode(content, lens, source_description),
+  @spec episode(String.t(), Store.t(), String.t()) :: episode()
+  defp episode(content, %Store{lens: %Lens{name: lens}, reference_time: reference_time}, source),
     do: %{
       content: content,
-      lens: lens.name,
-      source_description: source_description,
-      stored_at: DateTime.utc_now()
+      lens: lens,
+      source_description: source,
+      stored_at: DateTime.utc_now(),
+      reference_time: reference_time
     }
 
   defp key(%Store{operator_id: operator_id, lens: %{destination: destination}}),

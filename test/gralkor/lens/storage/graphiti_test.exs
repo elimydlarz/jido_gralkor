@@ -156,6 +156,19 @@ defmodule Gralkor.Lens.Storage.GraphitiTest do
     end
   end
 
+  describe "when a Lens store adds an episode carrying a reference time" do
+    test "then Graphiti receives that reference time unchanged" do
+      told_of = DateTime.new!(~D[2025-11-10], ~T[18:32:00], "Etc/UTC")
+      assert graph_opts(told_of)[:reference_time] == told_of
+    end
+  end
+
+  describe "when a Lens store adds an episode carrying no reference time" do
+    test "then Graphiti receives no reference time" do
+      refute Keyword.has_key?(graph_opts(nil), :reference_time)
+    end
+  end
+
   describe "if a Lens store receives an unsupported addition or search option" do
     test "then an `ArgumentError` is raised" do
       Enum.each(unsupported_operations(self()), fn operation ->
@@ -350,5 +363,25 @@ defmodule Gralkor.Lens.Storage.GraphitiTest do
         )
       end
     ]
+  end
+
+  defp graph_opts(reference_time) do
+    store = %Store{
+      operator_id: "operator-one",
+      lens: lens("observations", "personal"),
+      source_kind: :document,
+      reference_time: reference_time
+    }
+
+    test_pid = self()
+
+    add_episode_fn = fn _group_id, _content, _source_description, _ontology, opts ->
+      send(test_pid, {:graph_opts, opts})
+      :ok
+    end
+
+    assert :ok = Graphiti.add_episode(store, "content", "source", add_episode_fn: add_episode_fn)
+    assert_receive {:graph_opts, opts}
+    opts
   end
 end

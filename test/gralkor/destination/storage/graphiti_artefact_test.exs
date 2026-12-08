@@ -217,7 +217,7 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
     }
 
   describe "when Graphiti Destination storage searches a Destination" do
-    test "then the pool is asked for the Destination's group with the limits, entity types as node labels, edge types, included writers, excluded writers, and the earliest creation time" do
+    test "then the pool is asked for the Destination's group with the limits, entity types as node labels, edge types, included and excluded writers, and the earliest creation and event times" do
       test_pid = self()
 
       assert {:ok, %{facts: [], nodes: [], episodes: []}} =
@@ -231,7 +231,8 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                    edge_types: ["OWNS"],
                    writers: ["lens:alpha", "direct"],
                    excluded_writers: ["lens:beta"],
-                   since: ~U[2026-06-01 00:00:00Z]
+                   since: ~U[2026-06-01 00:00:00Z],
+                   happened_since: ~U[2026-05-01 00:00:00Z]
                  ],
                  recording_search_memory(test_pid)
                )
@@ -244,7 +245,8 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                edge_types: ["OWNS"],
                writers: ["lens:alpha", "direct"],
                excluded_writers: ["lens:beta"],
-               since: ~U[2026-06-01 00:00:00Z]
+               since: ~U[2026-06-01 00:00:00Z],
+               happened_since: ~U[2026-05-01 00:00:00Z]
              ]
     end
 
@@ -267,7 +269,8 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                edge_types: nil,
                writers: nil,
                excluded_writers: nil,
-               since: nil
+               since: nil,
+               happened_since: nil
              ]
     end
   end

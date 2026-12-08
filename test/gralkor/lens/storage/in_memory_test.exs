@@ -64,6 +64,19 @@ defmodule Gralkor.Lens.Storage.InMemoryTest do
       assert DateTime.compare(second, between) != :lt
       assert DateTime.compare(second, after_second) != :gt
     end
+
+    test "and every stored episode retains the reference time of its store, or none" do
+      observations = application_store("operator-one", "observations")
+      told_of = DateTime.new!(~D[2025-11-10], ~T[18:32:00], "Etc/UTC")
+
+      assert :ok =
+               InMemory.add_episode(%{observations | reference_time: told_of}, "first", "test")
+
+      assert :ok = InMemory.add_episode(observations, "second", "test")
+
+      assert [%{reference_time: ^told_of}, %{reference_time: nil}] =
+               InMemory.episodes(key(observations))
+    end
   end
 
   describe "when a Lens store is searched with a maximum result count" do

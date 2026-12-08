@@ -4,14 +4,14 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
 
   @examples """
   Reflection: generalisations
-  - For any potentially customer-impacting release activity, a mandatory reversible, limited-scope checkpoint must be used… (valid from 2026-10-02)
+  - For any potentially customer-impacting release activity, a mandatory reversible, limited-scope checkpoint must be used… (valid from 2026-10-02 00:00 UTC)
     level: 2
     evolves_from:
     - For critical deployments, a mandatory reversible, limited-scope canary and checkpoint must be used…
       level: 1
 
   Reflection: erl
-  - approach: moved Vacuum to 04:00 (valid from 2026-10-12)
+  - approach: moved Vacuum to 04:00 (valid from 2026-10-12 00:00 UTC)
     lesson: Keep the jobs apart
     problem_kind: job scheduling
     success: true
@@ -258,7 +258,7 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
       dated_episode = Map.put(episode("two", %{lens: "notes"}), :valid_at, "2026-10-29T08:00:00Z")
 
       assert rendered([result("global", [dated_fact], [], [dated_episode])]) ==
-               "Lens: notes\n- one (valid from 2026-10-30)\n- two (valid from 2026-10-29)"
+               "Lens: notes\n- one (valid from 2026-10-30 09:16 UTC)\n- two (valid from 2026-10-29 08:00 UTC)"
     end
 
     test "and the start date is when it became true, or when it was recorded if that is missing" do
@@ -271,7 +271,7 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
         Map.put(fact("two", [%{lens: "notes"}]), :created_at, "2026-10-31 00:00:00+00:00")
 
       assert rendered(facts([became_true, recorded])) ==
-               "Lens: notes\n- one (valid from 2026-10-30)\n- two (valid from 2026-10-31)"
+               "Lens: notes\n- one (valid from 2026-10-30 00:00 UTC)\n- two (valid from 2026-10-31 00:00 UTC)"
     end
 
     test "and an invalidated or expired fact ends with `(valid from <date> to <date>)`" do
@@ -287,15 +287,42 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
         |> Map.put(:expired_at, "2026-10-20 00:00:00+00:00")
 
       assert rendered(facts([invalidated, expired])) ==
-               "Lens: notes\n- one (valid from 2026-10-02 to 2026-10-12)\n" <>
-                 "- two (valid from 2026-10-02 to 2026-10-20)"
+               "Lens: notes\n- one (valid from 2026-10-02 00:00 UTC to 2026-10-12 00:00 UTC)\n" <>
+                 "- two (valid from 2026-10-02 00:00 UTC to 2026-10-20 00:00 UTC)"
     end
 
     test "and an invalidated fact with no start date ends with `(valid until <date>)`" do
       invalidated =
         Map.put(fact("one", [%{lens: "notes"}]), :invalid_at, "2026-10-12 00:00:00+00:00")
 
-      assert rendered(facts([invalidated])) == "Lens: notes\n- one (valid until 2026-10-12)"
+      assert rendered(facts([invalidated])) ==
+               "Lens: notes\n- one (valid until 2026-10-12 00:00 UTC)"
+    end
+
+    test "and each date is its day and its time in UTC to the minute, as in `2026-10-30 09:16 UTC`" do
+      dated =
+        fact("one", [%{lens: "notes"}])
+        |> Map.put(:valid_at, "2026-11-10T14:32:59.999999+00:00")
+        |> Map.put(:invalid_at, ~U[2026-11-12 08:05:07Z])
+
+      assert rendered(facts([dated])) ==
+               "Lens: notes\n- one (valid from 2026-11-10 14:32 UTC to 2026-11-12 08:05 UTC)"
+    end
+
+    test "and a time recorded at another offset is shown converted to UTC" do
+      dated =
+        Map.put(fact("one", [%{lens: "notes"}]), :valid_at, "2026-11-11T02:30:00+04:00")
+
+      assert rendered(facts([dated])) == "Lens: notes\n- one (valid from 2026-11-10 22:30 UTC)"
+    end
+
+    test "and a time recorded with no offset is shown as UTC" do
+      as_text = Map.put(fact("one", [%{lens: "notes"}]), :valid_at, "2026-10-31 14:05:00")
+      as_naive = Map.put(fact("two", [%{lens: "notes"}]), :valid_at, ~N[2026-10-31 14:05:00])
+
+      assert rendered(facts([as_text, as_naive])) ==
+               "Lens: notes\n- one (valid from 2026-10-31 14:05 UTC)\n" <>
+                 "- two (valid from 2026-10-31 14:05 UTC)"
     end
 
     test "and a memory's source descriptions follow its dates, as in `(valid from <date>; source: <description>)`" do
@@ -309,7 +336,7 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
       undated = episode("two", %{lens: "notes", source_description: "planning call"})
 
       assert rendered([result("global", [dated], [], [undated])]) ==
-               "Lens: notes\n- one (valid from 2026-10-30; source: team notes)\n" <>
+               "Lens: notes\n- one (valid from 2026-10-30 00:00 UTC; source: team notes)\n" <>
                  "- two (source: planning call)"
     end
 
@@ -606,7 +633,7 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
         |> Map.merge(%{valid_at: "2026-10-12T00:00:00Z", source_description: "incident review"})
 
       assert rendered([result("global", [], [], [episode])]) ==
-               "Reflection: erl\n- approach: canary (valid from 2026-10-12; source: incident review)\n" <>
+               "Reflection: erl\n- approach: canary (valid from 2026-10-12 00:00 UTC; source: incident review)\n" <>
                  "  lesson: Keep apart"
     end
   end
@@ -659,7 +686,7 @@ defmodule JidoGralkor.MemorySearchPresentationTest do
       assert rendered(facts([long])) ==
                "Lens: notes\n- " <>
                  String.duplicate("x", 4_000) <>
-                 "… (truncated) (valid from 2026-10-02 to 2026-10-12; source: team notes)"
+                 "… (truncated) (valid from 2026-10-02 00:00 UTC to 2026-10-12 00:00 UTC; source: team notes)"
     end
   end
 

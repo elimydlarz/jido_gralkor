@@ -245,6 +245,35 @@ defmodule Gralkor.LensIngestionFunctionalTest do
     end
   end
 
+  describe "where information is submitted with a reference time" do
+    test "then every episode it submits is stored with that reference time as the time it tells of" do
+      Application.put_env(:jido_gralkor, :lens_storage, RecordingGraphitiStorage)
+      Application.put_env(:jido_gralkor, :lenses, [lens(VariableIngestion)])
+      told_of = DateTime.new!(~D[2025-11-10], ~T[14:32:00], "Etc/UTC")
+
+      assert :ok = Client.ingest(%{request("many") | reference_time: told_of})
+
+      assert_receive {:graph_add, _, "first", _, _, first_opts}
+      assert_receive {:graph_add, _, "second", _, _, second_opts}
+      assert Keyword.fetch!(first_opts, :reference_time) == told_of
+      assert Keyword.fetch!(second_opts, :reference_time) == told_of
+    end
+  end
+
+  describe "where information is submitted without a reference time" do
+    test "then every episode it submits is stored with no reference time" do
+      Application.put_env(:jido_gralkor, :lens_storage, RecordingGraphitiStorage)
+      Application.put_env(:jido_gralkor, :lenses, [lens(VariableIngestion)])
+
+      assert :ok = Client.ingest(request("many"))
+
+      assert_receive {:graph_add, _, "first", _, _, first_opts}
+      assert_receive {:graph_add, _, "second", _, _, second_opts}
+      refute Keyword.has_key?(first_opts, :reference_time)
+      refute Keyword.has_key?(second_opts, :reference_time)
+    end
+  end
+
   describe "where completed representations are requested" do
     test "then each successful Store write yields one `Gralkor.IngestedRepresentation`" do
       Application.put_env(:jido_gralkor, :lenses, [lens(VariableIngestion)])
@@ -308,6 +337,30 @@ defmodule Gralkor.LensIngestionFunctionalTest do
     end
   end
 
+  describe "if ingestion has a reference time that is not a date and time with a time zone" do
+    test "then ingestion raises an argument error naming the reference time and its rejected value" do
+      for value <- rejected_reference_times() do
+        error =
+          assert_raise ArgumentError, fn ->
+            Client.ingest(%{request("information") | reference_time: value})
+          end
+
+        assert error.message =~ "reference_time"
+        assert error.message =~ inspect(value)
+      end
+    end
+
+    test "and no Lens ingestion process runs" do
+      for value <- rejected_reference_times() do
+        assert_raise ArgumentError, fn ->
+          Client.ingest(%{request("information") | reference_time: value})
+        end
+      end
+
+      refute_receive {:ingested, _, _}
+    end
+  end
+
   describe "if ingestion selects an invalid Lens" do
     test "then ingestion fails before an ingestion process runs or memory is stored" do
       assert_raise ArgumentError, ~r/unknown Lens "missing"/, fn ->
@@ -341,6 +394,10 @@ defmodule Gralkor.LensIngestionFunctionalTest do
       assert {:error, :rejected} = Client.ingest_with_representation(request("partial"))
       assert_receive {:episode_added, _, "stored before failure", "functional"}
     end
+  end
+
+  defp rejected_reference_times do
+    ["2025-11-10T14:32:00Z", ~N[2025-11-10 14:32:00], ~D[2025-11-10], 1_762_785_120]
   end
 
   defp rejected_identifiers do

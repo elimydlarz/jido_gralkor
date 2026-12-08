@@ -34,6 +34,7 @@ defmodule Gralkor.Lens.Storage.Graphiti do
       episode_opts
       |> Keyword.put(:lens, lens.name)
       |> put_source_kind(store.source_kind)
+      |> put_reference_time(store.reference_time)
 
     add_episode_fn.(
       Destination.graph_id(lens.destination, operator_id),
@@ -97,6 +98,11 @@ defmodule Gralkor.Lens.Storage.Graphiti do
 
   defp put_source_kind(opts, nil), do: opts
   defp put_source_kind(opts, source_kind), do: Keyword.put(opts, :source_kind, source_kind)
+
+  defp put_reference_time(opts, nil), do: opts
+
+  defp put_reference_time(opts, reference_time),
+    do: Keyword.put(opts, :reference_time, reference_time)
 
   @spec graph_search(String.t(), String.t(), pos_integer()) ::
           {:ok, [String.t()]} | {:error, term()}

@@ -773,6 +773,106 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
   end
 
+  describe "when a caller searches memory > where no earliest event time is supplied" do
+    test "then results that tell of any time can contribute" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
+               search(query: "amber", destinations: ["first"])
+
+      assert "amber long ago event" in episode_contents(episodes)
+      assert "amber fact true long ago" in fact_texts(facts)
+      assert "amber fact told long ago" in fact_texts(facts)
+      assert "amber fact created long ago" in fact_texts(facts)
+      assert "amber old entity" in node_names(nodes)
+    end
+  end
+
+  describe "when a caller searches memory > where an earliest event time is supplied" do
+    test "then only episodes whose reference time is at or after that time are returned" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{episodes: episodes}]} = event_time_search()
+      assert episode_contents(episodes) == ["amber recent event", "amber recent event in august"]
+    end
+
+    test "and only facts that became true at or after that time are returned" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts}]} = event_time_search()
+      assert "amber fact true recently" in fact_texts(facts)
+      refute "amber fact true long ago" in fact_texts(facts)
+    end
+
+    test "and a fact with no time it became true is returned only when the episode it was drawn from has a reference time at or after that time" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts}]} = event_time_search()
+      assert "amber fact told recently" in fact_texts(facts)
+      refute "amber fact told long ago" in fact_texts(facts)
+    end
+
+    test "and a fact with neither time is returned only when it was created at or after that time" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts}]} = event_time_search()
+      assert "amber fact created recently" in fact_texts(facts)
+      refute "amber fact created long ago" in fact_texts(facts)
+    end
+
+    test "and only entities created at or after that time are returned" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{nodes: nodes}]} = event_time_search()
+      assert node_names(nodes) == ["amber new entity", "amber new team"]
+    end
+
+    test "and results that tell of an earlier time cannot consume any per-Destination limit" do
+      start_native_graph() |> seed_event_times(60)
+
+      assert {:ok, [%{facts: unfiltered, nodes: unfiltered_nodes, episodes: unfiltered_episodes}]} =
+               search(query: "amber", destinations: ["first"])
+
+      assert length(unfiltered) == 50
+      assert length(unfiltered_nodes) == 20
+      assert length(unfiltered_episodes) == 15
+
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} = event_time_search()
+
+      assert fact_texts(facts) == recent_event_fact_texts()
+      assert length(nodes) == 2
+      assert length(episodes) == 2
+    end
+
+    test "and an earliest creation time, entity and edge type filters, and included and excluded writers further restrict the remaining results" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts, episodes: episodes}]} =
+               event_time_search(since: ~U[2026-10-01 00:00:00Z])
+
+      refute "amber fact true in august" in fact_texts(facts)
+      assert "amber fact true recently" in fact_texts(facts)
+      assert episode_contents(episodes) == ["amber recent event"]
+
+      assert {:ok, [%{facts: facts}]} = event_time_search(edge_types: ["KNOWS"])
+      assert fact_texts(facts) == ["amber fact told recently"]
+
+      assert {:ok, [%{nodes: nodes, facts: facts}]} = event_time_search(entity_types: ["Team"])
+      assert node_names(nodes) == ["amber new team"]
+      assert fact_texts(facts) == []
+
+      assert {:ok, [%{facts: facts, episodes: episodes}]} =
+               event_time_search(writers: ["lens:first-beta"])
+
+      assert fact_texts(facts) == ["amber fact told recently"]
+      assert episode_contents(episodes) == ["amber recent event in august"]
+
+      assert {:ok, [%{facts: facts}]} = event_time_search(excluded_writers: ["lens:first-beta"])
+      refute "amber fact told recently" in fact_texts(facts)
+      assert "amber fact true recently" in fact_texts(facts)
+    end
+  end
+
   describe "when a search names a writer" do
     test "then `lens:<name>` names the Lens of that name" do
       start_native_graph() |> seed_lens_graph() |> record_seeded_writers()
@@ -1425,6 +1525,32 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
   end
 
+  describe "if search supplies an earliest event time that is not a date and time with a time zone" do
+    test "then search fails before any Destination query is started" do
+      start_runtime_with_lens()
+
+      for happened_since <- invalid_earliest_creation_times() do
+        assert_raise ArgumentError, fn -> search(happened_since: happened_since) end
+        refute_receive {:destination_search, _, _, _, _}
+
+        assert_raise ArgumentError, fn ->
+          Client.search(self(), %{runtime_since_request(nil) | happened_since: happened_since})
+        end
+
+        refute_receive {:destination_search, _, _, _, _}
+      end
+    end
+
+    test "and the error identifies the rejected earliest event time and its rejected value" do
+      for happened_since <- invalid_earliest_creation_times() do
+        error = assert_raise ArgumentError, fn -> search(happened_since: happened_since) end
+        assert error.message =~ "happened_since"
+        assert error.message =~ "earliest event time"
+        assert error.message =~ inspect(happened_since)
+      end
+    end
+  end
+
   defp invalid_earliest_creation_times do
     [
       ~N[2026-06-01 00:00:00],
@@ -1739,6 +1865,87 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
 
     since = DateTime.utc_now()
     graph |> seed_lens_graph() |> Map.put(:since, since)
+  end
+
+  defp event_time_search(overrides \\ []) do
+    search(
+      [query: "amber", destinations: ["first"], happened_since: ~U[2026-06-01 00:00:00Z]] ++
+        overrides
+    )
+  end
+
+  defp recent_event_fact_texts do
+    [
+      "amber fact created recently",
+      "amber fact told recently",
+      "amber fact true in august",
+      "amber fact true recently"
+    ]
+  end
+
+  # Memory in `first` that tells of times before and after 2026-06-01: episodes
+  # by reference time, facts by when they became true, else their episode's
+  # reference time, else their creation, and entities by creation. `older`
+  # more episodes, facts, and entities tell only of 2026-01-01.
+  defp seed_event_times(%{database: database} = graph, older) do
+    create_existing_indexes(database)
+
+    Pythonx.eval(
+      """
+      graph = database.select_graph('g_' + b'first'.hex())
+      group = 'g_' + b'first'.hex()
+      old = '2026-01-01T00:00:00+00:00'
+      august = '2026-08-01T00:00:00+00:00'
+      recent = '2026-07-01T00:00:00+00:00'
+      created = '2026-11-01T00:00:00+00:00'
+      alpha = ['lens:first-alpha']
+      beta = ['lens:first-beta']
+      graph.query(
+        'UNWIND $rows AS r '
+        'CREATE (:Episodic {uuid: r[0], name: r[0], group_id: $group, source: \\'text\\', source_description: \\'notes\\', '
+        'content: r[0], entity_edges: [], valid_at: r[1], created_at: r[2], _gralkor_writers: r[3]})',
+        {'group': group, 'rows': [
+          ['amber recent event', recent, created, alpha],
+          ['amber recent event in august', august, august, beta],
+          ['amber long ago event', old, created, alpha],
+        ] + [['amber amber older event ' + str(i), old, old, alpha] for i in range(older)]},
+      )
+      graph.query(
+        'UNWIND $rows AS r '
+        'CREATE (n:Entity {uuid: r[0], name: r[0], group_id: $group, summary: r[0], created_at: r[1], _gralkor_writers: r[2]}) '
+        'SET n.name_embedding = vecf32([0.1, 0.2, 0.3])',
+        {'group': group, 'rows': [
+          ['amber new entity', created, alpha],
+          ['amber old entity', old, alpha],
+        ] + [['amber amber older entity ' + str(i), old, alpha] for i in range(older)]},
+      )
+      graph.query(
+        'CREATE (n:Entity:Team {uuid: \\'amber new team\\', name: \\'amber new team\\', group_id: $group, summary: \\'amber\\', '
+        'created_at: $created, _gralkor_writers: [\\'lens:first-alpha\\']}) '
+        'SET n.name_embedding = vecf32([0.1, 0.2, 0.3])',
+        {'group': group, 'created': created},
+      )
+      graph.query(
+        'UNWIND $rows AS r '
+        'MATCH (n:Entity {uuid: \\'amber new entity\\'}) '
+        'CREATE (n)-[e:RELATES_TO {uuid: r[0], name: r[1], fact: r[0], episodes: [], group_id: $group, created_at: r[4], _gralkor_writers: r[5]}]->(n) '
+        'SET e.valid_at = r[2], e.reference_time = r[3], e.fact_embedding = vecf32([0.1, 0.2, 0.3])',
+        {'group': group, 'rows': [
+          ['amber fact true recently', 'OWNS', recent, recent, created, alpha],
+          ['amber fact true in august', 'OWNS', august, august, august, alpha],
+          ['amber fact true long ago', 'OWNS', old, recent, created, alpha],
+          ['amber fact told recently', 'KNOWS', None, recent, created, beta],
+          ['amber fact told long ago', 'OWNS', None, old, created, alpha],
+          ['amber fact created recently', 'OWNS', None, None, created, alpha],
+          ['amber fact created long ago', 'OWNS', None, None, old, alpha],
+        ] + [['amber amber older fact ' + str(i), 'OWNS', old, old, old, alpha] for i in range(older)]},
+      )
+      None
+      """,
+      %{"database" => database, "older" => older}
+    )
+
+    graph
   end
 
   # Sixty direct facts and entities and twenty direct episodes, each matching

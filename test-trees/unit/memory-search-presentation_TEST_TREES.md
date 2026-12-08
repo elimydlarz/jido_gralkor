@@ -35,6 +35,9 @@ when the formatter shows when a memory was true and where it came from
   and the start date is when it became true, or when it was recorded if that is missing
   and an invalidated or expired fact ends with `(valid from <date> to <date>)`
   and an invalidated fact with no start date ends with `(valid until <date>)`
+  and each date is its day and its time in UTC to the minute, as in `2026-10-30 09:16 UTC`
+  and a time recorded at another offset is shown converted to UTC
+  and a time recorded with no offset is shown as UTC
   and a memory's source descriptions follow its dates, as in `(valid from <date>; source: <description>)`
   and a fact drawn from several episodes lists each distinct source description once
   and a source description never repeats its Lens marker

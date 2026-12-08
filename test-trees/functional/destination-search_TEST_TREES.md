@@ -63,6 +63,18 @@ when a caller searches memory
     and entity and edge type filters further restrict the remaining results
     and included and excluded writers further restrict the remaining results
 
+  where no earliest event time is supplied
+    then results that tell of any time can contribute
+
+  where an earliest event time is supplied
+    then only episodes whose reference time is at or after that time are returned
+    and only facts that became true at or after that time are returned
+    and a fact with no time it became true is returned only when the episode it was drawn from has a reference time at or after that time
+    and a fact with neither time is returned only when it was created at or after that time
+    and only entities created at or after that time are returned
+    and results that tell of an earlier time cannot consume any per-Destination limit
+    and an earliest creation time, entity and edge type filters, and included and excluded writers further restrict the remaining results
+
 when a search names a writer
   then `lens:<name>` names the Lens of that name
   and `reflection:<name>` names the Reflection of that name, whose output is stored in memory
@@ -148,3 +160,7 @@ if search includes or excludes anything but `direct`, `unknown`, `lens:*`, `refl
 if search supplies an earliest creation time that is not a date and time with a time zone
   then search fails before any Destination query is started
   and the error identifies the rejected earliest creation time and its rejected value
+
+if search supplies an earliest event time that is not a date and time with a time zone
+  then search fails before any Destination query is started
+  and the error identifies the rejected earliest event time and its rejected value

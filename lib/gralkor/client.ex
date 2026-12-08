@@ -130,6 +130,7 @@ defmodule Gralkor.Client do
     Ingest.validate_operator_id!(request.operator_id)
     Ingest.validate_id!(request.id)
     Ingest.validate_source!(request.source_kind, request.content)
+    Ingest.validate_reference_time!(request.reference_time)
 
     collection_ref = make_ref()
     caller = self()
@@ -138,6 +139,7 @@ defmodule Gralkor.Client do
       operator_id: request.operator_id,
       lens: lens,
       source_kind: request.source_kind,
+      reference_time: request.reference_time,
       representation_collector: &send(caller, {collection_ref, &1})
     }
 
@@ -205,6 +207,7 @@ defmodule Gralkor.Client do
       |> put_search_option(:writers, writers)
       |> put_search_option(:excluded_writers, excluded_writers)
       |> put_search_option(:since, request.since)
+      |> put_search_option(:happened_since, request.happened_since)
       |> Keyword.put(:limits, Search.limits())
 
     destinations
@@ -273,6 +276,16 @@ defmodule Gralkor.Client do
     validate_type_filter!(:entity_types, request.entity_types)
     validate_type_filter!(:edge_types, request.edge_types)
     validate_since!(request.since)
+    validate_happened_since!(request.happened_since)
+  end
+
+  defp validate_happened_since!(nil), do: :ok
+  defp validate_happened_since!(%DateTime{}), do: :ok
+
+  defp validate_happened_since!(happened_since) do
+    raise ArgumentError,
+          "invalid search happened_since (earliest event time) #{inspect(happened_since)}: " <>
+            "it must be a DateTime, a date and time with a time zone"
   end
 
   defp validate_since!(nil), do: :ok

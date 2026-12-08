@@ -10,6 +10,12 @@ when a Lens store adds an episode to the `personal` Destination
 when a Lens store adds an episode carrying a source kind
   then Graphiti receives that source kind unchanged
 
+when a Lens store adds an episode carrying a reference time
+  then Graphiti receives that reference time unchanged
+
+when a Lens store adds an episode carrying no reference time
+  then Graphiti receives no reference time
+
 if a Lens store receives an unsupported addition or search option
   then an `ArgumentError` is raised
   and the error identifies the unsupported option

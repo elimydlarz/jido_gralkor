@@ -247,6 +247,11 @@ defmodule Gralkor.GraphitiPool do
           f"no longer lists it, and build the graph's indexes again"
       )
 
+  async def create_event_time_index(driver):
+      if getattr(driver, 'provider', None) != GraphProvider.FALKORDB or getattr(driver, 'search_interface', None):
+          return
+      await driver.execute_query('CREATE INDEX FOR ()-[e:RELATES_TO]-() ON (e.reference_time)')
+
   async def create_vector_indexes(g, progress):
       driver = getattr(g, 'driver', None)
       embedder = getattr(g, 'embedder', None)
@@ -291,11 +296,16 @@ defmodule Gralkor.GraphitiPool do
   #   in the record's own `_gralkor_writers` is included, and one carrying
   #   `excluded_writers` a check that a recorded writer is not excluded, and one
   #   carrying `since` a check that the record's own `created_at` is at or after
-  #   it, each before its query's limit. Only the requested writer names,
+  #   it, and one carrying `happened_since` a check that the time the record
+  #   tells of is at or after it (a fact's `valid_at`, else its `reference_time`,
+  #   else its `created_at`, written as a disjunction of the three range-indexed
+  #   fields beside the coalesce so FalkorDB reads facts through those indexes;
+  #   an episode's `valid_at`, else its `created_at`; an entity's `created_at`),
+  #   each before its query's limit. Only the requested writer names,
   #   `lens:` or `reflection:` prefixes, and the time (as the UTC ISO 8601 text
   #   graphiti's FalkorDB driver stores) are passed, never record identifiers;
-  # * with `since`, fact similarity search reads facts through the creation-time
-  #   index before it binds their entities, and episode full-text search checks
+  # * with `since` or `happened_since`, fact similarity search reads facts
+  #   through the range indexes of their times before it binds their entities, and episode full-text search checks
   #   the node the full-text index yields instead of matching it again;
   # * once the graph's vector index for facts or entities is built, fact and
   #   entity similarity searches read their nearest candidates from it and
@@ -417,8 +427,21 @@ defmodule Gralkor.GraphitiPool do
           writers: list[str] | None = None
           excluded_writers: list[str] | None = None
           since: AwareDatetime | None = None
+          happened_since: AwareDatetime | None = None
 
-      def writer_clauses(variable, filters):
+      def event_time_clause(variable, kind):
+          bound = '$gralkor_happened_since'
+          if kind == 'entity':
+              return f'{variable}.created_at >= {bound}'
+          if kind == 'episode':
+              return f'coalesce({variable}.valid_at, {variable}.created_at) >= {bound}'
+          return (
+              f'({variable}.valid_at >= {bound} OR {variable}.reference_time >= {bound} '
+              f'OR {variable}.created_at >= {bound}) '
+              f'AND coalesce({variable}.valid_at, {variable}.reference_time, {variable}.created_at) >= {bound}'
+          )
+
+      def writer_clauses(variable, filters, kind):
           clauses = []
           params = {}
           for field, excluded in (('writers', False), ('excluded_writers', True)):
@@ -441,6 +464,10 @@ defmodule Gralkor.GraphitiPool do
           if since is not None:
               clauses.append(f'{variable}.created_at >= $gralkor_since')
               params['gralkor_since'] = since.astimezone(timezone.utc).isoformat()
+          happened_since = getattr(filters, 'happened_since', None)
+          if happened_since is not None:
+              clauses.append(event_time_clause(variable, kind))
+              params['gralkor_happened_since'] = happened_since.astimezone(timezone.utc).isoformat()
           return clauses, params
 
       def label_disjunction(queries, filters, provider):
@@ -463,20 +490,20 @@ defmodule Gralkor.GraphitiPool do
               )
           return rewritten
 
-      def filter_constructor(original, variable):
+      def filter_constructor(original, variable, kind):
           def constructed(filters, provider):
               queries, params = original(filters, provider)
               queries = label_disjunction(list(queries), filters, provider)
-              clauses, writer_params = writer_clauses(variable, filters)
+              clauses, writer_params = writer_clauses(variable, filters, kind)
               return queries + clauses, {**params, **writer_params}
           constructed._gralkor_original = original
           return constructed
 
       def node_constructor(original):
-          return filter_constructor(original, 'n')
+          return filter_constructor(original, 'n', 'entity')
 
       def edge_constructor(original):
-          return filter_constructor(original, 'e')
+          return filter_constructor(original, 'e', 'fact')
 
       def falkordb_only(driver):
           if driver.search_interface or driver.provider != GraphProvider.FALKORDB:
@@ -486,7 +513,7 @@ defmodule Gralkor.GraphitiPool do
 
       def episode_search(original):
           async def episode_fulltext_search(driver, query, _search_filter, group_ids=None, limit=search_utils.RELEVANT_SCHEMA_LIMIT):
-              clauses, params = writer_clauses('e', _search_filter)
+              clauses, params = writer_clauses('e', _search_filter, 'episode')
               if not clauses:
                   return await original(driver, query, _search_filter, group_ids, limit)
               falkordb_only(driver)
@@ -590,7 +617,7 @@ defmodule Gralkor.GraphitiPool do
               if await built_index(driver, 'fact', search_vector) is None:
                   return await own_fact_query(*arguments)
               k = nearest_count(limit)
-              fact_clauses, params = writer_clauses('e', search_filter)
+              fact_clauses, params = writer_clauses('e', search_filter, 'fact')
               own_queries, own_params = own_edge_constructor(search_filter, driver.provider)
               entity_clauses = ['n:Entity', 'm:Entity'] + label_disjunction(list(own_queries), search_filter, driver.provider)
               params.update(own_params)
@@ -626,13 +653,13 @@ defmodule Gralkor.GraphitiPool do
               driver, search_vector, source_node_uuid, target_node_uuid, search_filter,
               group_ids, limit, min_score,
           ):
-              if getattr(search_filter, 'since', None) is None:
+              if getattr(search_filter, 'since', None) is None and getattr(search_filter, 'happened_since', None) is None:
                   return await original(
                       driver, search_vector, source_node_uuid, target_node_uuid, search_filter,
                       group_ids, limit, min_score,
                   )
               falkordb_only(driver)
-              fact_clauses, params = writer_clauses('e', search_filter)
+              fact_clauses, params = writer_clauses('e', search_filter, 'fact')
               own_queries, own_params = own_edge_constructor(search_filter, driver.provider)
               entity_clauses = ['n:Entity', 'm:Entity'] + label_disjunction(list(own_queries), search_filter, driver.provider)
               params.update(own_params)
@@ -1148,6 +1175,10 @@ defmodule Gralkor.GraphitiPool do
       produced, are rejected; fact sources omit excluded writers' episodes.
     * `:since` — optional `DateTime`. Only edges, nodes, and episodes whose own
       `created_at` is at or after it are admitted.
+    * `:happened_since` — optional `DateTime`. Only edges whose `valid_at`, else
+      `reference_time`, else `created_at` is at or after it, episodes whose
+      `valid_at` (else `created_at`) is, and nodes whose `created_at` is, are
+      admitted.
 
   Each is a per-row check the installed `WriterSearchFilters` adds to
   graphiti's node, edge, and FalkorDB episode full-text queries, before their
@@ -1201,6 +1232,7 @@ defmodule Gralkor.GraphitiPool do
         included_writers = [text(writer) for writer in writers] if writers else []
         rejected_writers = [text(writer) for writer in excluded_writers] if excluded_writers else []
         earliest = text(since) if since is not None else None
+        happened = text(happened_since) if happened_since is not None else None
         supported_query_terms = [
           word
           for word in sanitize_falkor_fulltext_query(q).split()
@@ -1258,13 +1290,14 @@ defmodule Gralkor.GraphitiPool do
 
         async def search_memory():
           search_utils._gralkor_read_timeout.set(read_timeout_ms)
-          if included_writers or rejected_writers or earliest is not None:
+          if included_writers or rejected_writers or earliest is not None or happened is not None:
             search_filter = WriterSearchFilters(
               node_labels=labels,
               edge_types=types,
               writers=included_writers or None,
               excluded_writers=rejected_writers or None,
               since=earliest,
+              happened_since=happened,
             )
           else:
             search_filter = SearchFilters(node_labels=labels, edge_types=types)
@@ -1303,6 +1336,7 @@ defmodule Gralkor.GraphitiPool do
           "writers" => Keyword.get(opts, :writers),
           "excluded_writers" => Keyword.get(opts, :excluded_writers),
           "since" => since_text(Keyword.get(opts, :since)),
+          "happened_since" => since_text(Keyword.get(opts, :happened_since)),
           "read_timeout_ms" => read_timeout_ms(server)
         }
       )
@@ -1374,6 +1408,11 @@ defmodule Gralkor.GraphitiPool do
       source description before the single graphiti `add_episode` call.
     * `:source_kind` — `:conversation`, `:document`, or `:structured_record`,
       mapped to graphiti's message, text, or JSON episode type respectively.
+    * `:reference_time` — optional `DateTime`, converted to UTC and given to
+      graphiti as the episode's reference time: the episode's `valid_at`, the
+      `reference_time` of the facts drawn from it, and the time graphiti
+      resolves relative dates in the content against. Without it, the time of
+      the write. Anything else raises `ArgumentError` before any graph work.
   """
   @spec add_episode(
           GenServer.server(),
@@ -1396,6 +1435,8 @@ defmodule Gralkor.GraphitiPool do
   def add_episode(server, group_id, content, source_description, ontology, opts)
       when is_binary(group_id) and is_binary(content) and is_binary(source_description) and
              is_list(opts) do
+    reference_time = Keyword.get(opts, :reference_time)
+    Gralkor.Ingest.validate_reference_time!(reference_time)
     instance = __MODULE__.for(server, group_id)
 
     direct_writer = Keyword.get(opts, :writer) == :direct
@@ -1454,7 +1495,11 @@ defmodule Gralkor.GraphitiPool do
               source=episode_type,
               source_description=s,
               group_id=gid,
-              reference_time=datetime.now(timezone.utc),
+              reference_time=(
+                datetime.fromisoformat(reference_time.decode('utf-8') if isinstance(reference_time, (bytes, bytearray)) else reference_time).astimezone(timezone.utc)
+                if reference_time is not None
+                else datetime.now(timezone.utc)
+              ),
               custom_extraction_instructions=instructions,
             )
             if ontology_dicts is not None:
@@ -2040,7 +2085,8 @@ defmodule Gralkor.GraphitiPool do
               "uuid" => uuid,
               "source_kind" => source_kind && Atom.to_string(source_kind),
               "direct_writer" => direct_writer,
-              "extraction_instructions" => extraction_instructions
+              "extraction_instructions" => extraction_instructions,
+              "reference_time" => reference_time && DateTime.to_iso8601(reference_time)
             }
           )
 
@@ -2316,6 +2362,7 @@ defmodule Gralkor.GraphitiPool do
           failed = None
           try:
               await g.build_indices_and_constraints()
+              await create_event_time_index(driver)
               await backfill_writers(driver, tagged)
               await create_vector_indexes(g, vector_indexes)
           except redis.exceptions.RedisError as error:

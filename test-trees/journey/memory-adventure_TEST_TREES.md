@@ -27,6 +27,13 @@ when the Journey consumer triggers a consumer-defined Reflection with a Destinat
     then that Reflection's artefact is returned
     and no directly written memory is returned
 
+when the Journey consumer ingests a document dated a year ago through a Lens
+  when it searches for memory that tells of the last thirty days
+    then neither that document's episode nor a fact drawn from it is returned
+  when it searches for memory that tells of a time since the day before that date
+    then that document's episode is returned
+    and its readable memory is dated in UTC to the minute
+
 when a fresh agent handles a request related to stored deployment lessons
   then one MemorySearch call is made without selectors
   and every accessible registered Destination is searched

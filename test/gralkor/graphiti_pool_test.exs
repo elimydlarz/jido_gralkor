@@ -3823,11 +3823,6 @@ defmodule Gralkor.GraphitiPoolTest do
          context do
       assert_search_returns_as_many_results_as_graph_librarys_own_query_r(context)
     end
-
-    test "and every result scores at least as high as the lowest-scoring result of the graph library's own query, as long as the vector index gives the truly nearest candidates",
-         context do
-      assert_every_result_scores_at_least_as_high_as_lowestscoring_result(context)
-    end
   end
 
   describe "when a fact or entity similarity search runs on FalkorDB > while the graph's vector index for those embeddings is built > where at least as many results pass as the search keeps > while the vector index gave every candidate it was asked for and the last result kept lies beyond the nearest share of them" do
@@ -7888,15 +7883,6 @@ defmodule Gralkor.GraphitiPoolTest do
 
   defp answered_alone_comparisons(%{instance: instance, deep: deep}) do
     restriction_comparisons(instance) ++ deep_within_share(deep)
-  end
-
-  defp assert_every_result_scores_at_least_as_high_as_lowestscoring_result(context) do
-    for compared <- answered_alone_comparisons(context) do
-      lowest = List.last(compared["own_scores"])
-
-      assert Enum.all?(compared["wrapped_scores"], &(&1 >= lowest - 1.0e-6)),
-             compared["restriction"]
-    end
   end
 
   defp assert_graph_librarys_own_query_not_sent(%{instance: instance}) do

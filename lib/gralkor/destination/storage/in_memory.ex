@@ -55,18 +55,20 @@ defmodule Gralkor.Destination.Storage.InMemory do
     included = Keyword.get(opts, :writers, [])
     excluded = Keyword.get(opts, :excluded_writers, [])
     since = Keyword.get(opts, :since)
+    happened_since = Keyword.get(opts, :happened_since)
     admitted? = &Search.admitted?([&1], included, excluded)
+    in_time? = &(stored_since?(&1, since) and happened_since?(&1, happened_since))
 
     episodes =
       destination
       |> Destination.graph_id(operator_id)
       |> LensStorage.episodes()
-      |> Enum.filter(&(admitted?.(writer(&1)) and stored_since?(&1, since)))
+      |> Enum.filter(&(admitted?.(writer(&1)) and in_time?.(&1)))
 
     reflection_episodes =
       destination
       |> artefact_entries(operator_id)
-      |> Enum.filter(&(admitted?.("reflection:" <> &1.reflection) and stored_since?(&1, since)))
+      |> Enum.filter(&(admitted?.("reflection:" <> &1.reflection) and in_time?.(&1)))
       |> Enum.map(&reflection_episode/1)
 
     {:ok,
@@ -82,6 +84,13 @@ defmodule Gralkor.Destination.Storage.InMemory do
 
   defp stored_since?(%{stored_at: stored_at}, since),
     do: DateTime.compare(stored_at, since) != :lt
+
+  defp happened_since?(_stored, nil), do: true
+
+  defp happened_since?(stored, happened_since) do
+    told_of = Map.get(stored, :reference_time) || stored.stored_at
+    DateTime.compare(told_of, happened_since) != :lt
+  end
 
   defp writer(%{lens: lens}), do: "lens:" <> lens
   defp writer(%{writer: :direct}), do: "direct"

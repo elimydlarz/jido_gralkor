@@ -85,7 +85,8 @@ defmodule Gralkor.Destination.Storage.Graphiti do
            edge_types: Keyword.get(opts, :edge_types),
            writers: Keyword.get(opts, :writers),
            excluded_writers: Keyword.get(opts, :excluded_writers),
-           since: Keyword.get(opts, :since)
+           since: Keyword.get(opts, :since),
+           happened_since: Keyword.get(opts, :happened_since)
          ) do
       {:ok, %{facts: facts, nodes: nodes, episodes: episodes}} ->
         with {:ok, episodes} <- structure_episodes(episodes) do

@@ -104,7 +104,8 @@ Gralkor.Client.search(agent_server, %Gralkor.Search{
   excluded_writers: ["unknown"],           # default: none
   entity_types: ["Commit", "Function"],    # default: no filter
   edge_types: ["CHANGES"],                 # default: no filter
-  since: ~U[2026-11-13 00:00:00Z]          # default: memory created at any time
+  since: ~U[2026-11-13 00:00:00Z],         # default: memory created at any time
+  happened_since: ~U[2026-11-01 00:00:00Z] # default: memory that tells of any time
 })
 ```
 
@@ -150,6 +151,8 @@ Every episode is written by exactly one writer, every fact is produced by the wr
 - Together, a result is returned only when an included writer produced it and a writer that is not excluded produced it.
 
 `since` is a `DateTime`: only episodes, facts, and entities created at or after it are returned, checked inside the same queries as the writers, before their limits, so older memory cannot use up a limit. A fact keeps the creation time of its first extraction. Any other value raises before any Destination is searched.
+
+`happened_since` is a `DateTime`: only memory that tells of a time at or after it is returned, whenever it was written. An episode tells of its reference time (the `reference_time` given to `Gralkor.Ingest`, else the time it was written). A fact tells of the time it became true; a fact without one tells of the reference time of the episode it was drawn from, and a fact without either, written before graphiti recorded reference times on facts, tells of its creation time. An entity records no other time, so it is judged by its creation time. The check runs inside the same queries as `since` and the writers, before their limits, through FalkorDB range indexes on each of those times (the index on the facts' `reference_time` is created when a graph's indexes are built). Any other value raises before any Destination is searched.
 
 `entity_types` and `edge_types` restrict what remains. A writer named more than once is applied once. Anything other than the forms above raises `ArgumentError` before any Destination is searched, saying whether the writer was included or excluded and naming the value.
 
@@ -203,24 +206,24 @@ A Reflection episode appears only once its extraction has durably completed. Ref
 
 ```text
 Lens: jira
-- Payment retries must use an idempotency key. (valid from 2026-10-30; source: PAY-142)
-- Settlement retried failed requests twice. (valid from 2026-10-02 to 2026-10-12; source: incident review)
-- PAY-142: settlement retries double-charged a customer when the worker restarted. (valid from 2026-10-30; source: PAY-142)
+- Payment retries must use an idempotency key. (valid from 2026-10-30 00:00 UTC; source: PAY-142)
+- Settlement retried failed requests twice. (valid from 2026-10-02 00:00 UTC to 2026-10-12 00:00 UTC; source: incident review)
+- PAY-142: settlement retries double-charged a customer when the worker restarted. (valid from 2026-10-30 00:00 UTC; source: PAY-142)
 
 Reflection: generalisations
-- Prefer small, reversible changes to Payments migrations. (valid from 2026-10-29)
+- Prefer small, reversible changes to Payments migrations. (valid from 2026-10-29 00:00 UTC)
   level: 2
   evolves_from:
   - Prefer reversible changes to Payments schema migrations.
     level: 1
 
 Reflection: erl
-- approach: moved Vacuum to 04:00 (valid from 2026-10-27)
+- approach: moved Vacuum to 04:00 (valid from 2026-10-27 00:00 UTC)
   lesson: Keep the jobs apart
   success: true
 
 Source: direct conversation
-- user: Can we move the cutover? assistant: Sunday works. (valid from 2026-10-31; source: planning call)
+- user: Can we move the cutover? assistant: Sunday works. (valid from 2026-10-31 00:00 UTC; source: planning call)
 
 Entities in global memory
 - settlement worker: Retries failed requests three times.
@@ -232,7 +235,7 @@ Every memory is one bullet under the heading of whoever wrote it: `Lens: <name>`
 
 Reflection artefacts and structured-record episodes become readable text without any Reflection-specific code, and keep every field they carry. A payload object with exactly one key, such as `generalisations`, is presented as that key's value, once and only at the outer level, and each item of a top-level list is its own bullet. A bullet's first line is an object's `content` string, or else its first field in alphabetical order as `key: value`. Every other field follows on its own line, two spaces further in: fields that fit on one line (a plain value, or a comma-separated list of plain values) first, in alphabetical order, then nested fields in alphabetical order. A list containing an object becomes `key:` followed by one nested bullet per item, laid out the same way, and a nested object becomes `key:` followed by its own fields. Null, empty strings, empty lists, empty objects, and fields containing only those are left out. Record metadata such as uuids, artefact identifiers, and Destinations never appears. The lineage in `evolves_from` repeats each earlier generalisation's text; the formatter presents what the payload carries.
 
-The first line of a fact or episode ends with when it was true and where it came from: `(valid from <date>)`, or `(valid from <date> to <date>)` once it was invalidated or expired, then `; source: <description>`. The start is when it became true, or when it was recorded if that is missing, and an invalidated fact with no start shows `(valid until <date>)`. A fact drawn from several episodes lists each distinct source description once. A source description never repeats its Lens marker, and one that only names a Reflection is left out because the heading already says so. Any memory is cut only past 4,000 characters, counting all of its lines with their indentation, and `… (truncated)` then ends the last line kept; the dates and source still follow on the first line and do not count toward the cut.
+The first line of a fact or episode ends with when it was true and where it came from: `(valid from <date>)`, or `(valid from <date> to <date>)` once it was invalidated or expired, then `; source: <description>`. Each date is the day and the time in UTC to the minute, as in `2026-11-10 14:32 UTC`; a time recorded at another offset is converted to UTC. The start is when it became true, or when it was recorded if that is missing, and an invalidated fact with no start shows `(valid until <date>)`. A fact drawn from several episodes lists each distinct source description once. A source description never repeats its Lens marker, and one that only names a Reflection is left out because the heading already says so. Any memory is cut only past 4,000 characters, counting all of its lines with their indentation, and `… (truncated)` then ends the last line kept; the dates and source still follow on the first line and do not count toward the cut.
 
 `JidoGralkor.MemorySearchPresentation.sections(results)` is the explicit reusable formatter. It leaves the input unchanged and returns `[%{heading:, text:}]`; `text(sections)` joins them, each heading over its text, separated by blank lines. The `memory_search` action returns `{:ok, %{sections: sections}}`. Consumers can call the structured search API and choose their own formatter instead.
 

@@ -32,7 +32,9 @@ defmodule JidoGralkor.MemorySearchPresentation do
 
   A fact or episode's first line ends with when it was true and where it came
   from: `(valid from <date>)`, or `(valid from <date> to <date>)` once it was
-  invalidated or expired, then `; source: <description>`. The start is when it
+  invalidated or expired, then `; source: <description>`. Each date is the day
+  and the time in UTC to the minute, as in `2026-11-10 14:32 UTC`; a time
+  recorded at another offset is converted to UTC. The start is when it
   became true, or when it was recorded if that is missing. A source description
   never repeats its Lens marker, and one that only names a Reflection is left out.
 
@@ -191,7 +193,25 @@ defmodule JidoGralkor.MemorySearchPresentation do
 
   defp date(nil), do: nil
   defp date(""), do: nil
-  defp date(moment), do: moment |> to_string() |> String.slice(0, 10)
+  defp date(%DateTime{} = moment), do: moment |> DateTime.shift_zone!("Etc/UTC") |> minute()
+  defp date(%NaiveDateTime{} = moment), do: minute(moment)
+
+  defp date(moment) do
+    text = to_string(moment)
+
+    case DateTime.from_iso8601(text) do
+      {:ok, parsed, _offset} ->
+        date(parsed)
+
+      {:error, :missing_offset} ->
+        text |> NaiveDateTime.from_iso8601!() |> minute()
+
+      {:error, _reason} ->
+        String.slice(text, 0, 10)
+    end
+  end
+
+  defp minute(moment), do: Calendar.strftime(moment, "%Y-%m-%d %H:%M UTC")
 
   defp source(sources) do
     sources

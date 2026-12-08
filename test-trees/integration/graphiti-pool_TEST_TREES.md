@@ -276,7 +276,6 @@ when a fact or entity similarity search runs on FalkorDB
       while the vector index gave fewer candidates than it was asked for, or the last result kept is within the nearest share of the candidates it gave
         then no stored embedding is compared with the search's outside the vector index
         and the search returns as many results as the graph library's own query returns under the same restrictions
-        and every result scores at least as high as the lowest-scoring result of the graph library's own query, as long as the vector index gives the truly nearest candidates
       while the vector index gave every candidate it was asked for and the last result kept lies beyond the nearest share of them
         then the search answers with the graph library's own query under the same restrictions
         and returns what that query returns

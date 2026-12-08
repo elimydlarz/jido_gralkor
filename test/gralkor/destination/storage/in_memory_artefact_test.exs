@@ -213,6 +213,103 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
     end
   end
 
+  describe "when in-memory Destination storage is searched with an earliest event time" do
+    test "then only episodes whose reference time is at or after that time are returned" do
+      bound = seed_event_times()
+
+      assert {:ok, %{episodes: episodes}} = event_time_search(bound)
+      assert "alpha told recently" in episode_contents(episodes)
+      refute "alpha told long ago" in episode_contents(episodes)
+    end
+
+    test "and an episode with no reference time is returned only when it was stored at or after that time" do
+      bound = seed_event_times()
+
+      assert {:ok, %{episodes: [%{artefact: %{id: "new-review"}} | episodes]}} =
+               event_time_search(bound)
+
+      assert "beta stored recently" in episode_contents(episodes)
+      refute "direct stored long ago" in episode_contents(episodes)
+    end
+
+    test "and only facts drawn from those episodes are returned" do
+      bound = seed_event_times()
+
+      assert {:ok, %{facts: facts}} = event_time_search(bound)
+      assert Enum.map(facts, & &1.fact) == ["alpha told recently", "beta stored recently"]
+    end
+
+    test "and an earliest creation time and included and excluded writers further restrict the remaining episodes" do
+      bound = seed_event_times()
+
+      assert {:ok,
+              %{episodes: [%{artefact: %{id: "new-review"}}, %{content: "beta stored recently"}]}} =
+               event_time_search(bound, since: bound)
+
+      assert {:ok, %{episodes: [%{content: "alpha told recently"}]}} =
+               event_time_search(bound, writers: ["lens:alpha"])
+
+      assert {:ok, %{facts: [%{fact: "beta stored recently"}]}} =
+               event_time_search(bound, excluded_writers: ["lens:alpha"])
+    end
+  end
+
+  # One Destination holding an artefact stored before the returned time, an
+  # artefact stored after it, and episodes whose reference time, or else whose
+  # storing time, lies before or after it.
+  defp seed_event_times do
+    assert :ok =
+             InMemory.put_artefact(
+               output(),
+               "review",
+               "operator-one",
+               artefact("old-review", %{"summary" => "old"})
+             )
+
+    Process.sleep(2)
+    bound = DateTime.utc_now()
+    earlier = DateTime.add(bound, -3600)
+    later = DateTime.add(bound, 3600)
+
+    for {content, writer, stored_at, reference_time} <- [
+          {"alpha told recently", %{lens: "alpha"}, earlier, later},
+          {"alpha told long ago", %{lens: "alpha"}, later, earlier},
+          {"beta stored recently", %{lens: "beta"}, later, nil},
+          {"direct stored long ago", %{writer: :direct}, earlier, nil}
+        ] do
+      add_episode(
+        Map.merge(writer, %{
+          content: content,
+          source_description: "notes",
+          stored_at: stored_at,
+          reference_time: reference_time
+        })
+      )
+    end
+
+    assert :ok =
+             InMemory.put_artefact(
+               output(),
+               "review",
+               "operator-one",
+               artefact("new-review", %{"summary" => "new"})
+             )
+
+    bound
+  end
+
+  defp event_time_search(bound, opts \\ []) do
+    InMemory.search(
+      %Destination{name: "observations"},
+      "operator-one",
+      "q",
+      [limits: Gralkor.Search.limits(), happened_since: bound] ++ opts
+    )
+  end
+
+  defp episode_contents(episodes),
+    do: episodes |> Enum.map(&Map.get(&1, :content)) |> Enum.reject(&is_nil/1)
+
   # One Destination holding an artefact and episodes from two Lenses and a direct
   # write stored before the returned time, an episode stored exactly at it, and
   # episodes and an artefact stored after it.

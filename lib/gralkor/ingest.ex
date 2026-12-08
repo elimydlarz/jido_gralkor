@@ -12,10 +12,24 @@ defmodule Gralkor.Ingest do
   details. `source_kind` is the deterministic origin enum: conversations and
   documents carry text, while structured records carry a JSON-compatible map
   or list. It describes provenance, not credibility or truth.
+
+  `reference_time` is optional: the `DateTime` (a date and time with a time
+  zone) that the content tells of, such as when a message was sent or a meeting
+  took place. Every episode the Lens's ingestion process stores is dated by it,
+  and the graph resolves relative dates in the content ("yesterday", "last
+  week") against it. Without it, an episode is dated by the time it is written.
   """
 
   @enforce_keys [:id, :operator_id, :lens, :source_kind, :content, :source_description]
-  defstruct [:id, :operator_id, :lens, :source_kind, :content, :source_description]
+  defstruct [
+    :id,
+    :operator_id,
+    :lens,
+    :source_kind,
+    :content,
+    :source_description,
+    :reference_time
+  ]
 
   @type source_kind :: :conversation | :document | :structured_record
 
@@ -51,6 +65,16 @@ defmodule Gralkor.Ingest do
   def validate_operator_id!(operator_id) do
     raise ArgumentError,
           "operator_id must be a non-blank string, got #{inspect(operator_id)}"
+  end
+
+  @spec validate_reference_time!(term()) :: :ok
+  def validate_reference_time!(nil), do: :ok
+  def validate_reference_time!(%DateTime{}), do: :ok
+
+  def validate_reference_time!(reference_time) do
+    raise ArgumentError,
+          "invalid reference_time #{inspect(reference_time)}: " <>
+            "it must be a DateTime, a date and time with a time zone, or nil"
   end
 
   @spec encode_content!(source_kind(), String.t() | map() | list()) :: String.t()
@@ -91,7 +115,8 @@ defmodule Gralkor.Ingest do
             lens: String.t(),
             source_kind: :conversation,
             content: String.t(),
-            source_description: String.t()
+            source_description: String.t(),
+            reference_time: DateTime.t() | nil
           }
           | %__MODULE__{
               id: String.t(),
@@ -99,7 +124,8 @@ defmodule Gralkor.Ingest do
               lens: String.t(),
               source_kind: :document,
               content: String.t(),
-              source_description: String.t()
+              source_description: String.t(),
+              reference_time: DateTime.t() | nil
             }
           | %__MODULE__{
               id: String.t(),
@@ -107,6 +133,7 @@ defmodule Gralkor.Ingest do
               lens: String.t(),
               source_kind: :structured_record,
               content: map() | list(),
-              source_description: String.t()
+              source_description: String.t(),
+              reference_time: DateTime.t() | nil
             }
 end
