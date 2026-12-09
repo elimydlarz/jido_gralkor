@@ -191,6 +191,16 @@ defmodule Gralkor.ReflectionSystemFunctionalTest do
     end
 
     @impl true
+    def put_artefact(output, reflection_name, operator_id, artefact, opts) do
+      send(
+        Application.fetch_env!(:jido_gralkor, :reflection_output_test_pid),
+        {:destination_output_delivered, output, reflection_name, operator_id, artefact, opts}
+      )
+
+      :ok
+    end
+
+    @impl true
     def get_artefact(_, _, _, _), do: {:error, :not_found}
   end
 
