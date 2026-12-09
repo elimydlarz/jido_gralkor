@@ -29,17 +29,59 @@ defmodule Gralkor.Destination.Storage do
   @callback put_artefact(map(), String.t(), String.t(), Artefact.t()) ::
               :ok | {:error, term()}
 
+  @doc """
+  Stores an artefact with storage options. The only option is
+  `:reference_time`, a `DateTime` the artefact's content tells of, which the
+  storage records as the stored episode's reference time. It is called only
+  when a reference time is given; a put without one uses `put_artefact/4`.
+  """
+  @callback put_artefact(map(), String.t(), String.t(), Artefact.t(), keyword()) ::
+              :ok | {:error, term()}
+
   @callback get_artefact(map(), String.t(), String.t(), String.t()) ::
               {:ok, Artefact.t()} | {:error, term()}
 
-  @optional_callbacks put_artefact: 4, get_artefact: 4
+  @optional_callbacks put_artefact: 4, put_artefact: 5, get_artefact: 4
 
   def search(destination, operator_id, query, opts) do
     configured_storage().search(destination, operator_id, query, opts)
   end
 
+  @doc """
+  Stores an artefact at a Reflection's Destination output.
+
+  Options: `:storage` (a storage module, default the configured
+  `:destination_storage`) and `:reference_time`, an optional `DateTime` (a
+  date and time with a time zone) the artefact's content tells of. With a
+  reference time the storage receives it through `put_artefact/5` and dates
+  the stored episode by it; on Graphiti it becomes the episode's `valid_at`
+  and the `reference_time` of the facts drawn from it, and relative dates in
+  the content are resolved against it. Without one (or with `nil`), the
+  storage receives `put_artefact/4`, as before 19.8.0, and the episode is
+  dated by the time of the write. Any other value raises `ArgumentError`
+  naming `reference_time` before anything is written. A storage that does not
+  export `put_artefact/5` returns
+  `{:error, {:reference_time_unsupported, storage}}` for a put with a
+  reference time and receives nothing.
+  """
   def put_artefact(output, reflection_name, operator_id, artefact, opts \\ []) do
-    storage(opts).put_artefact(output, reflection_name, operator_id, artefact)
+    storage = storage(opts)
+
+    case Keyword.get(opts, :reference_time) do
+      nil ->
+        storage.put_artefact(output, reflection_name, operator_id, artefact)
+
+      reference_time ->
+        Gralkor.Ingest.validate_reference_time!(reference_time)
+
+        if Code.ensure_loaded?(storage) and function_exported?(storage, :put_artefact, 5) do
+          storage.put_artefact(output, reflection_name, operator_id, artefact,
+            reference_time: reference_time
+          )
+        else
+          {:error, {:reference_time_unsupported, storage}}
+        end
+    end
   end
 
   def get_artefact(output, reflection_name, operator_id, artefact_id, opts \\ []) do
