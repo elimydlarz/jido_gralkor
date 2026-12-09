@@ -1056,6 +1056,38 @@ defmodule JidoGralkor.RuntimeTest do
       assert Agent.get(attempts, & &1) == 3
       assert Agent.get(sleeps, &Enum.reverse/1) == [1_000, 2_000]
     end
+
+    test "and every retry supplies the same reference time as the first delivery" do
+      parent = self()
+      attempts = start_supervised!({Agent, fn -> 0 end})
+      artefact = Gralkor.Artefact.new("timed-delivery-retry", %{})
+      told_of = ~U[2025-11-10 18:32:05Z]
+      put_retry_timing(sleep: fn _delay -> :ok end)
+
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts -> {:ok, artefact} end,
+        deliver_artefact: fn _output, _reflection, _operator, ^artefact, opts ->
+          send(parent, {:delivery_opts, opts})
+          attempt = Agent.get_and_update(attempts, fn n -> {n + 1, n + 1} end)
+          if attempt <= 2, do: {:error, %{status: 503}}, else: :ok
+        end
+      )
+
+      assert {:ok, _} =
+               Runtime.submit_reflection(
+                 self(),
+                 "review",
+                 Map.put(invocation("timed-delivery-retry"), :reference_time, told_of),
+                 &send(parent, {:callback, &1}),
+                 []
+               )
+
+      assert_receive {:callback, %{artefact: ^artefact, outcome: :delivered}}
+
+      for _attempt <- 1..3 do
+        assert_received {:delivery_opts, [reference_time: ^told_of]}
+      end
+    end
   end
 
   describe "if Destination delivery reports a retryable server failure > while a retry succeeds before twenty-four hours" do
