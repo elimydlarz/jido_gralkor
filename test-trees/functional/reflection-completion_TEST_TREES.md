@@ -14,6 +14,15 @@ where Graphiti stores a Destination artefact output
     and the episode body contains exactly the artefact identifier and payload
     and the episode is stored as a structured record
     and Graphiti records durable extraction completion only after every graph effect succeeds
+  when a new artefact is written with a reference time
+    then its episode is valid at that time in UTC
+  when a new artefact is written without a reference time
+    then its episode is valid at the time of the write
+  when an artefact is written again with another reference time or none
+    while its first write's extraction completed
+      then the write succeeds and its episode keeps the reference time of its first write
+    while its first write's extraction did not complete
+      then extraction resumes with the reference time of its first write and its episode keeps that time
   when that artefact is written again after an uncertain response
     then exactly one episode carrying that artefact remains searchable
     while durable extraction completion was recorded
