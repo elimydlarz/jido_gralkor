@@ -64,6 +64,63 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
     end
   end
 
+  describe "when Graphiti Destination storage receives an artefact > while a reference time is supplied with the artefact" do
+    test "then it supplies that reference time unchanged as the episode's reference time" do
+      told_of = %{
+        ~U[2025-11-10 22:32:05Z]
+        | utc_offset: 4 * 3600,
+          zone_abbr: "+04",
+          time_zone: "Etc/GMT-4"
+      }
+
+      assert :ok =
+               Graphiti.put_artefact(
+                 output(),
+                 "review",
+                 "operator-one",
+                 artefact(),
+                 [reference_time: told_of],
+                 recording_add_episode(self())
+               )
+
+      assert_receive {:add_episode, "observations", _content, "reflection:review",
+                      Gralkor.DefaultOntology, opts}
+
+      assert opts[:reference_time] == told_of
+      assert opts[:uuid] == "stable-id"
+      assert opts[:source_kind] == :structured_record
+    end
+  end
+
+  describe "when Graphiti Destination storage receives an artefact > while no reference time is supplied with the artefact" do
+    test "then it supplies no reference time, so the episode is dated by the time of the write" do
+      for opts <- [[], [reference_time: nil]] do
+        assert :ok =
+                 Graphiti.put_artefact(
+                   output(),
+                   "review",
+                   "operator-one",
+                   artefact(),
+                   opts,
+                   recording_add_episode(self())
+                 )
+
+        assert_receive {:add_episode, "observations", _content, "reflection:review",
+                        Gralkor.DefaultOntology, episode_opts}
+
+        refute Keyword.has_key?(episode_opts, :reference_time)
+        assert episode_opts == [uuid: "stable-id", source_kind: :structured_record]
+      end
+    end
+  end
+
+  defp recording_add_episode(test_pid) do
+    fn group, content, source, ontology, opts ->
+      send(test_pid, {:add_episode, group, content, source, ontology, opts})
+      :ok
+    end
+  end
+
   describe "when Graphiti reports an episode conflict for an artefact output" do
     test "then Destination storage reports the corresponding artefact conflict" do
       add_episode = fn _group, _content, _source, _ontology, _opts ->
