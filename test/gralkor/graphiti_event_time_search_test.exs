@@ -282,54 +282,54 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
   describe "when a search runs with both an earliest creation time and an earliest event time > while the graph's vector indexes are built" do
     setup [:start_real_embedded_pool, :seed_with_vector_indexes]
 
-    test "then both times are applied to what the fact and entity vector indexes give, inside the same query, before its limit",
+    test "then both times are applied to what the vector indexes give, inside the same query, before its limit",
          %{instance: instance} do
       assert_both_times_applied_to_lookups(instance)
     end
 
-    test "and the fact and entity queries that answer when too few of what the vector indexes give pass apply both times",
+    test "and the exact queries that answer when too few candidates pass apply both times",
          %{instance: instance} do
       assert_exact_fallbacks_apply_both_times(instance)
     end
   end
 
-  describe "when a memory search, which names no group, runs while the graph's vector indexes are not built > where only an earliest creation time is supplied" do
+  describe "when a memory search, which names no group, runs without vector indexes > where only an earliest creation time is supplied" do
     setup [:start_real_embedded_pool, :seed_without_vector_indexes]
 
-    test "then the fact query reads through the facts' creation-time index only the facts created at or after it, before it reads any entity",
+    test "then the fact query reads through a range index only the facts created at or after it, before it binds any entity",
          %{instance: instance} do
       assert fact_index_reads(instance, "Filters(since=BOUND)") == 6
     end
 
-    test "and the entity query reads through the entities' creation-time index only the entities created at or after it",
+    test "and the entity query reads through a range index only the entities created at or after it",
          %{instance: instance} do
       assert entity_index_reads(instance, "Filters(since=BOUND)") == 1
     end
   end
 
-  describe "when a memory search, which names no group, runs while the graph's vector indexes are not built > where only an earliest event time is supplied" do
+  describe "when a memory search, which names no group, runs without vector indexes > where only an earliest event time is supplied" do
     setup [:start_real_embedded_pool, :seed_without_vector_indexes]
 
-    test "then the fact query reads through the range indexes of the facts' times only the facts with one of those times at or after it, before it reads any entity",
+    test "then the fact query reads through range indexes only the facts with a time at or after it, before it binds any entity",
          %{instance: instance} do
       assert fact_index_reads(instance, "Filters(happened_since=BOUND)") == 7
     end
 
-    test "and the entity query reads through the entities' creation-time index only the entities created at or after it",
+    test "and the entity query reads through a range index only the entities created at or after it",
          %{instance: instance} do
       assert entity_index_reads(instance, "Filters(happened_since=BOUND)") == 1
     end
   end
 
-  describe "when a memory search, which names no group, runs while the graph's vector indexes are not built > where both an earliest creation time and an earliest event time are supplied" do
+  describe "when a memory search, which names no group, runs without vector indexes > where both times are supplied" do
     setup [:start_real_embedded_pool, :seed_without_vector_indexes]
 
-    test "then the fact query returns the facts, in order, that the graph library's own query returns under the same restrictions, whichever of the two times is later",
+    test "then the fact query returns, in order, what the graph library's own query returns, whichever time is later",
          %{instance: instance} do
       assert_both_times_fact_query_matches_own(instance)
     end
 
-    test "and the fact query reads through a range index only the facts the later of the two times admits, before it reads any entity",
+    test "and the fact query reads through a range index only the facts the later time admits, before it binds any entity",
          %{instance: instance} do
       assert fact_index_reads(instance, "Filters(since=OCTOBER, happened_since=BOUND)") == 5
       assert fact_index_reads(instance, "Filters(since=MID_MAY, happened_since=BOUND)") == 7
@@ -337,17 +337,17 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       assert fact_index_reads(instance, "Filters(since=LONG_AGO, happened_since=OCTOBER)") == 5
     end
 
-    test "and the earlier of the two times is checked on each fact read, in a form no range index serves",
+    test "and the earlier time is checked on each fact read, in a form no range index serves",
          %{instance: instance} do
       assert_earlier_time_checked_per_fact(instance)
     end
 
-    test "and when the two times are equal, the earliest creation time is the one read through the range index",
+    test "and when the times are equal, the earliest creation time is the one read through a range index",
          %{instance: instance} do
       assert_equal_times_read_creation_time_through_index(instance)
     end
 
-    test "and the entity query reads through the entities' creation-time index only the entities created at or after the later of the two times",
+    test "and the entity query reads through a range index only the entities created at or after the later time",
          %{instance: instance} do
       assert entity_index_reads(instance, "Filters(since=OCTOBER, happened_since=LONG_AGO)") == 1
       assert entity_index_reads(instance, "Filters(since=LONG_AGO, happened_since=OCTOBER)") == 1

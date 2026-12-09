@@ -20,19 +20,19 @@ when a search runs with both an earliest creation time and an earliest event tim
   then a fact or an entity is admitted only when it passes both, whichever of the two times is later
   and an episode is admitted only when it passes both
   while the graph's vector indexes are built
-    then both times are applied to what the fact and entity vector indexes give, inside the same query, before its limit
-    and the fact and entity queries that answer when too few of what the vector indexes give pass apply both times
+    then both times are applied to what the vector indexes give, inside the same query, before its limit
+    and the exact queries that answer when too few candidates pass apply both times
 
-when a memory search, which names no group, runs while the graph's vector indexes are not built
+when a memory search, which names no group, runs without vector indexes
   where only an earliest creation time is supplied
-    then the fact query reads through the facts' creation-time index only the facts created at or after it, before it reads any entity
-    and the entity query reads through the entities' creation-time index only the entities created at or after it
+    then the fact query reads through a range index only the facts created at or after it, before it binds any entity
+    and the entity query reads through a range index only the entities created at or after it
   where only an earliest event time is supplied
-    then the fact query reads through the range indexes of the facts' times only the facts with one of those times at or after it, before it reads any entity
-    and the entity query reads through the entities' creation-time index only the entities created at or after it
-  where both an earliest creation time and an earliest event time are supplied
-    then the fact query returns the facts, in order, that the graph library's own query returns under the same restrictions, whichever of the two times is later
-    and the fact query reads through a range index only the facts the later of the two times admits, before it reads any entity
-    and the earlier of the two times is checked on each fact read, in a form no range index serves
-    and when the two times are equal, the earliest creation time is the one read through the range index
-    and the entity query reads through the entities' creation-time index only the entities created at or after the later of the two times
+    then the fact query reads through range indexes only the facts with a time at or after it, before it binds any entity
+    and the entity query reads through a range index only the entities created at or after it
+  where both times are supplied
+    then the fact query returns, in order, what the graph library's own query returns, whichever time is later
+    and the fact query reads through a range index only the facts the later time admits, before it binds any entity
+    and the earlier time is checked on each fact read, in a form no range index serves
+    and when the times are equal, the earliest creation time is the one read through a range index
+    and the entity query reads through a range index only the entities created at or after the later time
