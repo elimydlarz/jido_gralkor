@@ -7,32 +7,45 @@ defmodule Gralkor.Destination.Storage.Graphiti do
   alias Gralkor.GraphitiPool
 
   @impl true
-  def put_artefact(output, reflection_name, operator_id, %Artefact{} = artefact) do
-    put_artefact(output, reflection_name, operator_id, artefact, fn group_id,
-                                                                    content,
-                                                                    source_description,
-                                                                    ontology,
-                                                                    opts ->
+  def put_artefact(output, reflection_name, operator_id, %Artefact{} = artefact),
+    do: put_artefact(output, reflection_name, operator_id, artefact, [])
+
+  @impl true
+  def put_artefact(output, reflection_name, operator_id, %Artefact{} = artefact, opts)
+      when is_list(opts) do
+    put_artefact(output, reflection_name, operator_id, artefact, opts, fn group_id,
+                                                                          content,
+                                                                          source_description,
+                                                                          ontology,
+                                                                          episode_opts ->
       GraphitiPool.add_episode(
         GraphitiPool,
         group_id,
         content,
         source_description,
         ontology,
-        opts
+        episode_opts
       )
     end)
   end
 
   @doc false
-  def put_artefact(output, reflection_name, operator_id, %Artefact{} = artefact, add_episode) do
+  def put_artefact(output, reflection_name, operator_id, %Artefact{} = artefact, opts, add_episode) do
+    episode_opts =
+      case Keyword.get(opts, :reference_time) do
+        nil ->
+          [uuid: artefact.id, source_kind: :structured_record]
+
+        reference_time ->
+          [uuid: artefact.id, source_kind: :structured_record, reference_time: reference_time]
+      end
+
     case add_episode.(
            Destination.graph_id(output.destination, operator_id),
            Jason.encode!(Map.from_struct(artefact)),
            "reflection:#{reflection_name}",
            output.ontology,
-           uuid: artefact.id,
-           source_kind: :structured_record
+           episode_opts
          ) do
       {:error, {:episode_conflict, id}} -> {:error, {:artefact_conflict, id}}
       outcome -> outcome
