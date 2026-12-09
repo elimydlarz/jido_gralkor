@@ -1,7 +1,7 @@
 defmodule JidoGralkor.MixProject do
   use Mix.Project
 
-  @version "19.8.0"
+  @version "20.0.0"
   @source_url "https://github.com/elimydlarz/jido_gralkor"
 
   def project do
