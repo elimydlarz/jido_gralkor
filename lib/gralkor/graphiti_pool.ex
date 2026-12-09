@@ -2025,6 +2025,10 @@ defmodule Gralkor.GraphitiPool do
                                 return 'conflict'
                             if await extraction_complete():
                                 return 'existing'
+                            # The first write fixed the episode's reference time;
+                            # resumed extraction keeps it, whatever this write supplies.
+                            if existing.valid_at is not None:
+                                kwargs['reference_time'] = existing.valid_at
 
                         token = guard.set(dict(
                             uuid=uid,
