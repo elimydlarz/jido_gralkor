@@ -108,11 +108,45 @@ defmodule Gralkor.Search do
 
   Without it, memory that tells of any time can be returned. On Graphiti the
   restriction is decided inside the same graph queries as `since` and the
-  writer restrictions, before ranking and the per-Destination limits, through
-  the range indexes of those times, so memory that tells of an earlier time
-  cannot crowd it out. `since`, entity and edge type filters, and writers
-  further restrict what remains. Any other value raises `ArgumentError`, naming
-  `happened_since` and the value, before any Destination is searched.
+  writer restrictions, before ranking and the per-Destination limits, so
+  memory that tells of an earlier time cannot crowd it out. `since`, entity
+  and edge type filters, and writers further restrict what remains. Any other
+  value raises `ArgumentError`, naming `happened_since` and the value, before
+  any Destination is searched.
+
+  ## Both times, and what serves them
+
+  `since` and `happened_since` may be given together: every episode, fact,
+  and entity must pass both. On entities they are the same check (creation
+  time), so the later of the two decides.
+
+  On Graphiti (FalkorDB 4.22.1) the check is served differently by each query
+  of a search:
+
+  * the exact fact query (sent when the fact vector index is not built, and
+    when the lookup leaves too few results) reads facts through the
+    `RELATES_TO` range indexes: `created_at` for `since`, and `valid_at`,
+    `reference_time`, and `created_at` together for `happened_since` (all
+    three must be indexed, or it scans every fact). With both times, only the
+    later one is written in the form a range index serves and the earlier is
+    checked on each fact read, because FalkorDB otherwise pushes both into one
+    index query whose cost follows the wider range;
+  * the exact entity query reads entities through `Entity.created_at`;
+  * the fact, entity, and episode full-text queries and the fact and entity
+    vector lookups check the times on each full-text hit or vector candidate:
+    their cost follows the hits or the candidates, not the window, and no
+    range index serves them. The `Episodic` time indexes are not read.
+
+  Measured on a throwaway FalkorDB 4.22.1 with 127,000 facts, 48,000
+  entities, and 13,000 episodes (median server time; see CHANGELOG 19.8.0):
+  the exact fact query takes about 1 ms for a 24-hour window and about 0.3 s
+  for a year with either time, and under 1 ms with `since` 24 hours and
+  `happened_since` a year (95 ms before 19.8.0).
+
+  Times are compared as text: graphiti stores them as UTC ISO 8601 with
+  `+00:00`, and the search sends the bound in the same form. A record stored
+  with another offset or a `Z` suffix would compare wrongly; graphiti-core
+  0.31.2 and jido_gralkor write none.
 
   ## Removed fields
 
