@@ -218,7 +218,7 @@ when a memory search is run for a group
       and its edge filter admits an edge whose source and target each carry any one of them
   while edge types are supplied
     then the single search's filter carries those relationship types
-  while neither node labels, edge types, included writers, excluded writers, nor an earliest creation time are supplied
+  while neither node labels, edge types, included writers, excluded writers, an earliest creation time, nor an earliest event time are supplied
     then the single search's filter leaves every node and edge eligible
     and the graph library's own node and episode queries are issued unchanged
   while writers are included
@@ -256,7 +256,7 @@ if running a memory search raises inside the graph library
 when a fact or entity similarity search runs on FalkorDB
   while the graph's vector index for those embeddings is built
     then the vector index is asked for many more of the nearest facts or entities than the search keeps
-    and the group, the graph library's own filters, the included and excluded writers, and the earliest creation time are applied to what the vector index gives, inside the same query, before the search's limit
+    and the group, the graph library's own filters, the included and excluded writers, and the earliest creation and event times are applied to what the vector index gives, inside the same query, before the search's limit
     and each result is scored as the graph library scores it, and only results scoring above the search's minimum are kept, best first
     when several searches ask vector indexes at the same time
       then no two of this application's lookups on one vector index run at the same time
