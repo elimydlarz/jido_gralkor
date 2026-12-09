@@ -78,13 +78,29 @@ defmodule Gralkor.Destination.Storage do
       reference_time ->
         Gralkor.Ingest.validate_reference_time!(reference_time)
 
-        if Code.ensure_loaded?(storage) and function_exported?(storage, :put_artefact, 5) do
+        with :ok <- reference_time_support(storage: storage) do
           storage.put_artefact(output, reflection_name, operator_id, artefact,
             reference_time: reference_time
           )
-        else
-          {:error, {:reference_time_unsupported, storage}}
         end
+    end
+  end
+
+  @doc """
+  Whether a storage can store an artefact with a reference time: `:ok` when
+  the storage (`:storage`, else the configured `:destination_storage`)
+  exports `put_artefact/5`, otherwise
+  `{:error, {:reference_time_unsupported, storage}}`. `JidoGralkor.Runtime`
+  asks it when a Reflection invocation carrying `reference_time` is
+  submitted, so such an invocation is refused before production starts.
+  """
+  def reference_time_support(opts \\ []) do
+    storage = storage(opts)
+
+    if Code.ensure_loaded?(storage) and function_exported?(storage, :put_artefact, 5) do
+      :ok
+    else
+      {:error, {:reference_time_unsupported, storage}}
     end
   end
 

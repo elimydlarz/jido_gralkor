@@ -169,6 +169,7 @@ defmodule JidoGralkor.Runtime do
            {:ok, invocation_id} <- invocation_id(invocation),
            :ok <- validate_operator_id(invocation),
            {:ok, reflection} <- Map.fetch(state.definitions.reflections, name),
+           :ok <- reference_time_deliverable(invocation, state),
            {:ok, _task} <-
              Task.Supervisor.start_child(state.reflection_supervisor, fn ->
                process_reflection(reflection, invocation, callback, opts, state)
@@ -830,6 +831,18 @@ defmodule JidoGralkor.Runtime do
           invocation_id: field(invocation, :id),
           outcome: outcome
         })
+    end
+  end
+
+  # An invocation carrying a reference time is refused at admission when the
+  # configured storage cannot store an artefact with one, rather than after its
+  # production has spent inference. An injected deliverer is the caller's own.
+  defp reference_time_deliverable(invocation, state) do
+    if field(invocation, :reference_time) != nil and
+         state.deliver_artefact == (&DestinationStorage.put_artefact/5) do
+      DestinationStorage.reference_time_support()
+    else
+      :ok
     end
   end
 
