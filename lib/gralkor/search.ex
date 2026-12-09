@@ -6,10 +6,11 @@ defmodule Gralkor.Search do
   read (`destinations`, default every accessible registered Destination), the
   writers whose memory to read (`writers`, default every writer) or to leave
   out (`excluded_writers`, default none), ontology filters (`entity_types`,
-  `edge_types`, default no filter), an earliest ingestion time (`ingested_at`: memory
-  ingested at or after it, default any), and an earliest content date
-  (`dated_at`: memory whose content is dated at or after it, default any). The packaged `personal` Destination resolves only to the current
-  `operator_id`'s graph.
+  `edge_types`, default no filter), an earliest ingestion time
+  (`ingested_at`: memory ingested at or after it, default any), and an
+  earliest content date (`dated_at`: memory whose content is dated at or
+  after it, default any). The packaged `personal` Destination resolves only
+  to the current `operator_id`'s graph.
 
   Every search returns everything relevant: one Graphiti search per selected
   Destination ranks that Destination's facts, nodes, and episodes together.
