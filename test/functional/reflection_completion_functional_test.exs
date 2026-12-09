@@ -176,6 +176,30 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
     end
   end
 
+  describe "where Graphiti stores a Destination artefact output > when a new artefact is written with a reference time" do
+    test "then its episode is valid at that time in UTC" do
+      assert_verified(:reference_time, &assert_reference_time_contract/0)
+    end
+  end
+
+  describe "where Graphiti stores a Destination artefact output > when a new artefact is written without a reference time" do
+    test "then its episode is valid at the time of the write" do
+      assert_verified(:reference_time, &assert_reference_time_contract/0)
+    end
+  end
+
+  describe "where Graphiti stores a Destination artefact output > when an artefact is written again with another reference time or none > while its first write's extraction completed" do
+    test "then the write succeeds and its episode keeps the reference time of its first write" do
+      assert_verified(:reference_time, &assert_reference_time_contract/0)
+    end
+  end
+
+  describe "where Graphiti stores a Destination artefact output > when an artefact is written again with another reference time or none > while its first write's extraction did not complete" do
+    test "then extraction resumes with the reference time of its first write and its episode keeps that time" do
+      assert_verified(:reference_time, &assert_reference_time_contract/0)
+    end
+  end
+
   describe "where Graphiti stores a Destination artefact output > when that artefact is written again after an uncertain response > while durable extraction completion was recorded" do
     test "then Graphiti confirms the existing episode without repeating extraction" do
       assert_verified(:uncertain, &assert_uncertain_response_contract/0)
