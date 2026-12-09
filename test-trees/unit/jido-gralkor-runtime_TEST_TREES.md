@@ -131,6 +131,12 @@ if an invocation carries a reference time that is not a date and time with a tim
   then submission raises an argument error naming the reference time and its rejected value
   and no production starts
 
+if an invocation carries a reference time and the configured Destination storage implements only the four-argument put
+  then submission returns an error naming the reference time and that storage
+  and no production starts
+  while the invocation carries no reference time
+    then submission is admitted
+
 when Reflection production and Destination delivery succeed
   then the artefact is written once through the declared Destination output
   and the callback receives the invocation identifier, artefact, and delivered outcome

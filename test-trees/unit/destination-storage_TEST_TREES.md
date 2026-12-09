@@ -16,3 +16,8 @@ if an artefact is put with a reference time that is not a date and time with a t
 if an artefact is put with a reference time to a storage that implements only the four-argument put
   then the put returns an error naming the reference time and that storage
   and the storage receives nothing
+
+when a caller asks whether a storage can store an artefact with a reference time
+  then a storage that implements the five-argument put is supported
+  and a storage that implements only the four-argument put is reported with an error naming the reference time and that storage
+  and without a storage named, the configured Destination storage is the one asked about
