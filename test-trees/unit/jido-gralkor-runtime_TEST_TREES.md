@@ -161,6 +161,7 @@ if Destination delivery fails without a status
 
 if Destination delivery reports a retryable server failure
   then delivery retries the same artefact with exponential backoff
+  and every retry supplies the same reference time as the first delivery
   while a retry succeeds before twenty-four hours
     then the callback receives the delivered outcome
   while no retry succeeds within twenty-four hours
