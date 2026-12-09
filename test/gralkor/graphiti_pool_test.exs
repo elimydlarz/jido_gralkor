@@ -1716,7 +1716,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
         from Widget do
           linked_to Gadget do
-            field(:since, :string)
+            field(:ingested_at, :string)
           end
         end
       end
@@ -3082,7 +3082,7 @@ defmodule Gralkor.GraphitiPoolTest do
     from graphiti_core.driver.driver import GraphProvider
 
     driver = g.driver
-    since = search_utils._gralkor_search_filters(since='2026-01-01T00:00:00Z')
+    ingested_at = search_utils._gralkor_search_filters(ingested_at='2026-01-01T00:00:00Z')
 
     lookups = []
 
@@ -3100,7 +3100,7 @@ defmodule Gralkor.GraphitiPoolTest do
             edges = (
                 await search_utils.edge_fulltext_search(driver, 'amber', SearchFilters(), None, 10)
                 + await search_module.edge_similarity_search(driver, [1.0, 0.0, 0.0], None, None, SearchFilters(), None, 1, 0.5)
-                + await search_module.edge_similarity_search(driver, [1.0, 0.0, 0.0], None, None, since, None, 1, 0.5)
+                + await search_module.edge_similarity_search(driver, [1.0, 0.0, 0.0], None, None, ingested_at, None, 1, 0.5)
             )
             nodes = (
                 await search_utils.node_fulltext_search(driver, 'amber', SearchFilters(), None, 10)
@@ -3186,7 +3186,7 @@ defmodule Gralkor.GraphitiPoolTest do
       assert recorded["edge_uuids"] == nil
       assert recorded["writers"] == nil
       assert recorded["excluded_writers"] == nil
-      assert recorded["since"] == nil
+      assert recorded["ingested_at"] == nil
     end
 
     test "and the graph library's own node and episode queries are issued unchanged" do
@@ -3459,41 +3459,41 @@ defmodule Gralkor.GraphitiPoolTest do
 
     test "then the single search's filter admits only edges created at or after that time",
          %{instance: instance} do
-      {_results, recorded} = memory_search_result(opts: [since: ~U[2026-06-01 00:00:00Z]])
+      {_results, recorded} = memory_search_result(opts: [ingested_at: ~U[2026-06-01 00:00:00Z]])
       assert recorded["filter_class"] == "WriterSearchFilters"
-      assert recorded["since"] == "2026-06-01T00:00:00+00:00"
+      assert recorded["ingested_at"] == "2026-06-01T00:00:00+00:00"
       assert recorded["writers"] == nil
       assert recorded["excluded_writers"] == nil
 
-      assert writer_search(instance, %{"since" => "2026-06-01T00:00:00Z"})["edges"] ==
+      assert writer_search(instance, %{"ingested_at" => "2026-06-01T00:00:00Z"})["edges"] ==
                ["at-edge", "new-edge"]
 
-      assert writer_search(instance, %{"since" => "2026-06-01T02:00:00+02:00"})["edges"] ==
+      assert writer_search(instance, %{"ingested_at" => "2026-06-01T02:00:00+02:00"})["edges"] ==
                ["at-edge", "new-edge"]
     end
 
     test "and the single search's filter admits only nodes created at or after that time",
          %{instance: instance} do
-      assert writer_search(instance, %{"since" => "2026-06-01T00:00:00Z"})["nodes"] ==
+      assert writer_search(instance, %{"ingested_at" => "2026-06-01T00:00:00Z"})["nodes"] ==
                ["at-node", "new-node"]
 
-      assert writer_search(instance, %{"since" => "2026-06-01T00:00:00.000001Z"})["nodes"] ==
+      assert writer_search(instance, %{"ingested_at" => "2026-06-01T00:00:00.000001Z"})["nodes"] ==
                ["new-node"]
     end
 
     test "and the single search's filter admits only episodes created at or after that time",
          %{instance: instance} do
-      assert writer_search(instance, %{"since" => "2026-06-01T00:00:00Z"})["episodes"] ==
+      assert writer_search(instance, %{"ingested_at" => "2026-06-01T00:00:00Z"})["episodes"] ==
                ["at-ep", "new-ep"]
 
-      assert writer_search(instance, %{"since" => "2025-01-01T00:00:00Z"})["episodes"] ==
+      assert writer_search(instance, %{"ingested_at" => "2025-01-01T00:00:00Z"})["episodes"] ==
                ["at-ep", "new-ep", "old-ep"]
     end
 
     test "and every admission is applied inside its query, before its limit", %{
       instance: instance
     } do
-      found = writer_search(instance, %{"since" => "2026-06-02T00:00:00Z"}, 1)
+      found = writer_search(instance, %{"ingested_at" => "2026-06-02T00:00:00Z"}, 1)
 
       assert found == %{
                "edges" => ["new-edge"],
@@ -3501,7 +3501,7 @@ defmodule Gralkor.GraphitiPoolTest do
                "episodes" => ["new-ep"]
              }
 
-      queries = filter_queries(%{"since" => "2026-06-01T00:00:00Z"}, "WriterSearchFilters")
+      queries = filter_queries(%{"ingested_at" => "2026-06-01T00:00:00Z"}, "WriterSearchFilters")
 
       for {kind, variable} <- [
             {"node", "n"},
@@ -3509,15 +3509,15 @@ defmodule Gralkor.GraphitiPoolTest do
             {"edge", "e"},
             {"falkor_edge", "e"}
           ] do
-        assert "#{variable}.created_at >= $gralkor_since" in queries[kind]["queries"]
-        assert queries[kind]["params"] == %{"gralkor_since" => "2026-06-01T00:00:00+00:00"}
+        assert "#{variable}.created_at >= $gralkor_ingested_at" in queries[kind]["queries"]
+        assert queries[kind]["params"] == %{"gralkor_ingested_at" => "2026-06-01T00:00:00+00:00"}
       end
 
-      %{"wrapped" => [query]} = episode_fulltext_queries(%{"since" => "2026-06-01T00:00:00Z"})
-      assert {admission_at, _} = :binary.match(query["cypher"], "e.created_at >= $gralkor_since")
+      %{"wrapped" => [query]} = episode_fulltext_queries(%{"ingested_at" => "2026-06-01T00:00:00Z"})
+      assert {admission_at, _} = :binary.match(query["cypher"], "e.created_at >= $gralkor_ingested_at")
       assert {limit_at, _} = :binary.match(query["cypher"], "LIMIT $limit")
       assert admission_at < limit_at
-      assert query["gralkor_since"] == "2026-06-01T00:00:00+00:00"
+      assert query["gralkor_ingested_at"] == "2026-06-01T00:00:00+00:00"
       assert query["limit"] == 5
     end
 
@@ -3525,7 +3525,7 @@ defmodule Gralkor.GraphitiPoolTest do
       instance: instance
     } do
       restriction = %{
-        "since" => "2026-06-01T00:00:00Z",
+        "ingested_at" => "2026-06-01T00:00:00Z",
         "writers" => ["lens:*"],
         "excluded_writers" => ["lens:beta"]
       }
@@ -3538,12 +3538,12 @@ defmodule Gralkor.GraphitiPoolTest do
             {"edge", "e"},
             {"falkor_edge", "e"}
           ] do
-        assert "#{variable}.created_at >= $gralkor_since" in queries[kind]["queries"]
+        assert "#{variable}.created_at >= $gralkor_ingested_at" in queries[kind]["queries"]
         assert Enum.count(queries[kind]["queries"], &(&1 =~ "#{variable}._gralkor_writers")) == 2
       end
 
       %{"wrapped" => [query]} = episode_fulltext_queries(restriction)
-      assert query["cypher"] =~ "e.created_at >= $gralkor_since"
+      assert query["cypher"] =~ "e.created_at >= $gralkor_ingested_at"
       assert query["cypher"] =~ "e._gralkor_writers"
       assert query["gralkor_writers_prefixes"] == ["lens:"]
       assert query["gralkor_excluded_writers"] == ["lens:beta"]
@@ -3557,7 +3557,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
     test "and the episode full-text query restricts the episodes the full-text index yields without looking each one up again",
          %{instance: instance} do
-      %{"episode_plan" => plan, "episode_cypher" => cypher} = since_search(instance)
+      %{"episode_plan" => plan, "episode_cypher" => cypher} = ingested_at_search(instance)
 
       refute cypher =~ "MATCH"
       refute Enum.any?(plan, &(&1 =~ "Scan"))
@@ -3583,7 +3583,7 @@ defmodule Gralkor.GraphitiPoolTest do
   # query vector, then runs the fact similarity search the started pool wraps
   # and the graph library's own query under several restrictions, and the
   # plans FalkorDB makes for the wrapped fact and episode queries.
-  defp since_search(instance) do
+  defp ingested_at_search(instance) do
     graph_query(
       instance,
       "MATCH ()-[e:RELATES_TO]->() SET e.fact_embedding = CASE e.uuid WHEN 'old-edge' THEN vecf32([0.7, 0.3, 0.0]) WHEN 'at-edge' THEN vecf32([0.8, 0.2, 0.0]) ELSE vecf32([1.0, 0.0, 0.0]) END"
@@ -3597,13 +3597,13 @@ defmodule Gralkor.GraphitiPoolTest do
     driver = g.driver
     vector = [1.0, 0.0, 0.0]
     restrictions = [
-        Filters(since='2026-06-01T00:00:00Z'),
-        Filters(since='2025-06-01T00:00:00Z'),
-        Filters(since='2026-06-01T00:00:00Z', writers=['lens:*']),
-        Filters(since='2026-06-01T00:00:00Z', excluded_writers=['lens:beta']),
-        Filters(since='2026-06-01T00:00:00Z', edge_types=['OWNS']),
-        Filters(since='2026-06-01T00:00:00Z', node_labels=['Entity', 'Missing']),
-        Filters(since='2026-06-01T00:00:00Z', edge_types=['KNOWS']),
+        Filters(ingested_at='2026-06-01T00:00:00Z'),
+        Filters(ingested_at='2025-06-01T00:00:00Z'),
+        Filters(ingested_at='2026-06-01T00:00:00Z', writers=['lens:*']),
+        Filters(ingested_at='2026-06-01T00:00:00Z', excluded_writers=['lens:beta']),
+        Filters(ingested_at='2026-06-01T00:00:00Z', edge_types=['OWNS']),
+        Filters(ingested_at='2026-06-01T00:00:00Z', node_labels=['Entity', 'Missing']),
+        Filters(ingested_at='2026-06-01T00:00:00Z', edge_types=['KNOWS']),
     ]
 
     async def run():
@@ -4423,13 +4423,13 @@ defmodule Gralkor.GraphitiPoolTest do
         ('writers by name', Filters(writers=['reflection:review']), None),
         ('writers by prefix', Filters(writers=['lens:*']), None),
         ('excluded writers', Filters(excluded_writers=['lens:alpha']), None),
-        ('since', Filters(since='2026-02-01T00:00:00Z'), None),
+        ('ingested_at', Filters(ingested_at='2026-02-01T00:00:00Z'), None),
     ]
     entity_restrictions = [
         ('entity labels', SearchFilters(node_labels=['Team']), None),
         ('entity writers', Filters(writers=['direct']), None),
         ('entity excluded writers', Filters(excluded_writers=['lens:beta']), None),
-        ('entity since', Filters(since='2026-02-01T00:00:00Z'), None),
+        ('entity ingested_at', Filters(ingested_at='2026-02-01T00:00:00Z'), None),
         ('entity group', SearchFilters(), ['h']),
     ]
 
@@ -4468,9 +4468,9 @@ defmodule Gralkor.GraphitiPoolTest do
         after_day_25 = [[DateFilter(date=datetime(2026, 1, 26, tzinfo=timezone.utc), comparison_operator=ComparisonOperator.greater_than_equal)]]
         cases = {
             'writers': ('fact', Filters(writers=['reflection:review'], edge_types=['KNOWS'], created_at=after_day_25), 0.6),
-            'since': ('fact', Filters(since='2026-02-17T00:00:00Z'), 0.6),
+            'ingested_at': ('fact', Filters(ingested_at='2026-02-17T00:00:00Z'), 0.6),
             'none passed': ('fact', SearchFilters(), 0.99),
-            'entity writers': ('entity', Filters(writers=['reflection:review'], since='2026-02-14T00:00:00Z'), 0.6),
+            'entity writers': ('entity', Filters(writers=['reflection:review'], ingested_at='2026-02-14T00:00:00Z'), 0.6),
             'fewer candidates': ('fact', SearchFilters(), 0.97),
         }
         found = {}
@@ -4615,7 +4615,7 @@ defmodule Gralkor.GraphitiPoolTest do
         """
         async def run():
             return {
-                'fact since': await vanishing('fact', Filters(since='2026-01-20T00:00:00Z', writers=['lens:*'])),
+                'fact ingested_at': await vanishing('fact', Filters(ingested_at='2026-01-20T00:00:00Z', writers=['lens:*'])),
                 'fact': await vanishing('fact', SearchFilters()),
                 'entity': await vanishing('entity', Filters(writers=['direct'])),
             }
@@ -4816,7 +4816,7 @@ defmodule Gralkor.GraphitiPoolTest do
   async def run():
       return {
           'fact': await repeating('fact', SearchFilters()),
-          'fact since': await repeating('fact', Filters(since='2026-01-20T00:00:00Z', writers=['lens:*'])),
+          'fact ingested_at': await repeating('fact', Filters(ingested_at='2026-01-20T00:00:00Z', writers=['lens:*'])),
           'entity': await repeating('entity', Filters(writers=['direct'])),
       }
   run()
@@ -5121,8 +5121,8 @@ defmodule Gralkor.GraphitiPoolTest do
                 self.recorded["filter_class"] = type(search_filter).__name__
                 self.recorded["writers"] = getattr(search_filter, "writers", None)
                 self.recorded["excluded_writers"] = getattr(search_filter, "excluded_writers", None)
-                since = getattr(search_filter, "since", None)
-                self.recorded["since"] = None if since is None else since.isoformat()
+                ingested_at = getattr(search_filter, "ingested_at", None)
+                self.recorded["ingested_at"] = None if ingested_at is None else ingested_at.isoformat()
                 edges = [
                     _Edge("commit-1 changes parse", "CHANGES", "commit-1", "parse-fn"),
                     _Edge("commit-2 changes render", "CHANGES", "commit-2", "render-fn"),
@@ -6657,7 +6657,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
       from User do
         prefers Preference do
-          field(:since, :string)
+          field(:ingested_at, :string)
         end
       end
     end
@@ -7727,7 +7727,7 @@ defmodule Gralkor.GraphitiPoolTest do
   end
 
   defp assert_fact_similarity_query_returns_facts_in_same_order_that_graph(%{instance: instance}) do
-    compared = since_search(instance)["similarity"]
+    compared = ingested_at_search(instance)["similarity"]
 
     assert Enum.map(compared, & &1["wrapped"]) == [
              ["new-edge", "at-edge"],
@@ -7743,7 +7743,7 @@ defmodule Gralkor.GraphitiPoolTest do
   end
 
   defp assert_fact_similarity_query_finds_facts_through_creationtime_index(%{instance: instance}) do
-    %{"similarity_plan" => plan} = since_search(instance)
+    %{"similarity_plan" => plan} = ingested_at_search(instance)
 
     assert [scan] = Enum.filter(plan, &(&1 =~ "Scan"))
     assert scan =~ "Edge By Index Scan | [e:RELATES_TO]"
@@ -7756,8 +7756,8 @@ defmodule Gralkor.GraphitiPoolTest do
       async def run():
           restriction = Filters(
               edge_types=['OWNS'], node_labels=['Person', 'Team'], writers=['lens:*'],
-              excluded_writers=['lens:beta'], since='2026-01-05T00:00:00Z',
-              happened_since='2026-01-05T00:00:00Z',
+              excluded_writers=['lens:beta'], ingested_at='2026-01-05T00:00:00Z',
+              dated_at='2026-01-05T00:00:00Z',
           )
           facts, sent = await recorded(lambda: search('fact', restriction, 4, 0.6, ['g']))
           rows = await fact_rows(facts)
@@ -7773,8 +7773,8 @@ defmodule Gralkor.GraphitiPoolTest do
           "e.name in $edge_types",
           "(n:Person OR n:Team) AND (m:Person OR m:Team)",
           "e._gralkor_writers",
-          "e.created_at >= $gralkor_since",
-          "$gralkor_happened_since"
+          "e.created_at >= $gralkor_ingested_at",
+          "$gralkor_dated_at"
         ] do
       assert cypher =~ clause
     end
@@ -7785,8 +7785,8 @@ defmodule Gralkor.GraphitiPoolTest do
     for clause <- [
           "e.group_id IN $group_ids",
           "e._gralkor_writers",
-          "e.created_at >= $gralkor_since",
-          "$gralkor_happened_since"
+          "e.created_at >= $gralkor_ingested_at",
+          "$gralkor_dated_at"
         ] do
       {at, _} = :binary.match(cypher, clause)
       assert at < start_node
@@ -7813,7 +7813,7 @@ defmodule Gralkor.GraphitiPoolTest do
       async def run():
           restriction = Filters(
               node_labels=['Team'], writers=['lens:*'], excluded_writers=['lens:beta'],
-              since='2026-01-05T00:00:00Z', happened_since='2026-01-05T00:00:00Z',
+              ingested_at='2026-01-05T00:00:00Z', dated_at='2026-01-05T00:00:00Z',
           )
           entities, sent = await recorded(lambda: search('entity', restriction, 4, 0.6, ['g']))
           own = await search('entity', restriction, 4, 0.6, ['g'], wrapped=False)
@@ -7834,8 +7834,8 @@ defmodule Gralkor.GraphitiPoolTest do
           "n.group_id IN $group_ids",
           "n:Team",
           "n._gralkor_writers",
-          "n.created_at >= $gralkor_since",
-          "n.created_at >= $gralkor_happened_since",
+          "n.created_at >= $gralkor_ingested_at",
+          "n.created_at >= $gralkor_dated_at",
           "LIMIT $limit"
         ] do
       assert lookup["cypher"] =~ clause
@@ -7906,7 +7906,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
     for {case_name, expected} <- [
           {"writers", "vec.cosineDistance"},
-          {"since", "MATCH ()-[e:RELATES_TO]->()"},
+          {"ingested_at", "MATCH ()-[e:RELATES_TO]->()"},
           {"none passed", "vec.cosineDistance"},
           {"entity writers", "vec.cosineDistance"},
           {"fewer candidates", "vec.cosineDistance"},
@@ -7919,7 +7919,7 @@ defmodule Gralkor.GraphitiPoolTest do
     end
 
     assert String.starts_with?(
-             List.last(found["since"]["sent"]),
+             List.last(found["ingested_at"]["sent"]),
              "MATCH ()-[e:RELATES_TO]->()"
            )
   end
@@ -7929,7 +7929,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
     for case_name <- [
           "writers",
-          "since",
+          "ingested_at",
           "none passed",
           "entity writers",
           "fewer candidates",
@@ -8744,9 +8744,9 @@ defmodule Gralkor.GraphitiPoolTest do
       assert case_found["found"] != [], name
     end
 
-    own_since = List.last(found["fact since"]["sent"])
-    assert own_since =~ "MATCH ()-[e:RELATES_TO]->()"
-    assert own_since =~ "e.created_at >= $gralkor_since"
+    own_ingested_at = List.last(found["fact ingested_at"]["sent"])
+    assert own_ingested_at =~ "MATCH ()-[e:RELATES_TO]->()"
+    assert own_ingested_at =~ "e.created_at >= $gralkor_ingested_at"
   end
 
   defp assert_repeated_search_asks_index_once(%{instance: instance}) do
@@ -8772,7 +8772,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
     for {name, procedure} <- [
           {"fact", "queryRelationships"},
-          {"fact since", "queryRelationships"},
+          {"fact ingested_at", "queryRelationships"},
           {"entity", "queryNodes"}
         ] do
       assert String.split(found[name]["logged"], "\n", trim: true) == [
@@ -8797,9 +8797,9 @@ defmodule Gralkor.GraphitiPoolTest do
       assert case_found["found"] != [], name
     end
 
-    own_since = List.last(found["fact since"]["sent"])
-    assert own_since =~ "MATCH ()-[e:RELATES_TO]->()"
-    assert own_since =~ "e.created_at >= $gralkor_since"
+    own_ingested_at = List.last(found["fact ingested_at"]["sent"])
+    assert own_ingested_at =~ "MATCH ()-[e:RELATES_TO]->()"
+    assert own_ingested_at =~ "e.created_at >= $gralkor_ingested_at"
   end
 
   defp assert_vanished_search_sends_own_query_once(%{instance: instance}) do

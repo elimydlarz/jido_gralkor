@@ -676,9 +676,9 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
 
   describe "when a caller searches memory > where an earliest creation time is supplied" do
     test "then only episodes created at or after that time are returned" do
-      since = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> since()
+      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
-      assert {:ok, [%{episodes: episodes}]} = since_search(since)
+      assert {:ok, [%{episodes: episodes}]} = ingested_at_search(ingested_at)
 
       assert episode_contents(episodes) == [
                "amber alpha memory",
@@ -690,16 +690,16 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and only facts created at or after that time are returned" do
-      since = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> since()
+      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
-      assert {:ok, [%{facts: facts}]} = since_search(since)
+      assert {:ok, [%{facts: facts}]} = ingested_at_search(ingested_at)
       assert fact_texts(facts) == recent_fact_texts()
     end
 
     test "and only entities created at or after that time are returned" do
-      since = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> since()
+      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
-      assert {:ok, [%{nodes: nodes}]} = since_search(since)
+      assert {:ok, [%{nodes: nodes}]} = ingested_at_search(ingested_at)
 
       assert node_names(nodes) == [
                "amber alpha lesson",
@@ -710,8 +710,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and results created earlier than that time cannot consume any per-Destination limit" do
-      since =
-        start_native_graph() |> seed_aged_memory(20, 60) |> record_seeded_writers() |> since()
+      ingested_at =
+        start_native_graph() |> seed_aged_memory(20, 60) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{facts: unfiltered, nodes: unfiltered_nodes, episodes: unfiltered_episodes}]} =
                search(query: "amber", destinations: ["first"])
@@ -720,7 +720,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert length(unfiltered_nodes) == 20
       assert length(unfiltered_episodes) == 15
 
-      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} = since_search(since)
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} = ingested_at_search(ingested_at)
 
       assert length(facts) == 5
       assert length(nodes) == 4
@@ -728,9 +728,9 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and entity and edge type filters further restrict the remaining results" do
-      since = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> since()
+      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
-      assert {:ok, [%{facts: facts}]} = since_search(since, edge_types: ["OWNS"])
+      assert {:ok, [%{facts: facts}]} = ingested_at_search(ingested_at, edge_types: ["OWNS"])
 
       assert fact_texts(facts) == [
                "amber alpha project owns amber alpha lesson",
@@ -739,7 +739,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
              ]
 
       assert {:ok, [%{nodes: nodes, facts: facts}]} =
-               since_search(since, entity_types: ["Learning"])
+               ingested_at_search(ingested_at, entity_types: ["Learning"])
 
       assert node_names(nodes) == ["amber alpha lesson", "amber beta lesson"]
 
@@ -750,10 +750,10 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and included and excluded writers further restrict the remaining results" do
-      since = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> since()
+      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
-               since_search(since, writers: ["lens:first-alpha"])
+               ingested_at_search(ingested_at, writers: ["lens:first-alpha"])
 
       assert episode_contents(episodes) == ["amber alpha memory"]
 
@@ -766,7 +766,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert node_names(nodes) == ["amber alpha lesson", "amber alpha project"]
 
       assert {:ok, [%{episodes: episodes}]} =
-               since_search(since, excluded_writers: ["lens:first-beta", "reflection:review"])
+               ingested_at_search(ingested_at, excluded_writers: ["lens:first-beta", "reflection:review"])
 
       assert episode_contents(episodes) == ["amber alpha memory", "amber direct memory"]
       assert artefact_episodes(episodes) == []
@@ -848,7 +848,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       start_native_graph() |> seed_event_times(0)
 
       assert {:ok, [%{facts: facts, episodes: episodes}]} =
-               event_time_search(since: ~U[2026-10-01 00:00:00Z])
+               event_time_search(ingested_at: ~U[2026-10-01 00:00:00Z])
 
       refute "amber fact true in august" in fact_texts(facts)
       assert "amber fact true recently" in fact_texts(facts)
@@ -878,7 +878,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       start_native_graph() |> seed_event_times(0)
 
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
-               event_time_search(since: ~U[2026-10-01 00:00:00Z])
+               event_time_search(ingested_at: ~U[2026-10-01 00:00:00Z])
 
       assert fact_texts(facts) == [
                "amber fact created recently",
@@ -897,7 +897,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert "amber fact planned early" in fact_texts(facts)
 
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
-               event_time_search(since: ~U[2026-05-15 00:00:00Z])
+               event_time_search(ingested_at: ~U[2026-05-15 00:00:00Z])
 
       assert fact_texts(facts) == recent_event_fact_texts() -- ["amber fact planned early"]
       assert node_names(nodes) == ["amber new entity", "amber new team"]
@@ -907,8 +907,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
                search(
                  query: "amber",
                  destinations: ["first"],
-                 since: ~U[2026-06-01 00:00:00Z],
-                 happened_since: ~U[2026-01-01 00:00:00Z]
+                 ingested_at: ~U[2026-06-01 00:00:00Z],
+                 dated_at: ~U[2026-01-01 00:00:00Z]
                )
 
       assert fact_texts(facts) == [
@@ -930,14 +930,14 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert length(episodes) == 15
 
       assert {:ok, [%{facts: facts, episodes: episodes}]} =
-               search(query: "amber", destinations: ["first"], since: ~U[2026-05-15 00:00:00Z])
+               search(query: "amber", destinations: ["first"], ingested_at: ~U[2026-05-15 00:00:00Z])
 
       assert length(facts) == 50
       assert length(episodes) == 15
 
       # The earliest event time is the later one.
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
-               event_time_search(since: ~U[2026-05-15 00:00:00Z])
+               event_time_search(ingested_at: ~U[2026-05-15 00:00:00Z])
 
       assert fact_texts(facts) == recent_event_fact_texts() -- ["amber fact planned early"]
       assert length(nodes) == 2
@@ -945,7 +945,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
 
       # The earliest creation time is the later one.
       assert {:ok, [%{facts: facts, episodes: episodes}]} =
-               event_time_search(since: ~U[2026-10-01 00:00:00Z])
+               event_time_search(ingested_at: ~U[2026-10-01 00:00:00Z])
 
       assert fact_texts(facts) == [
                "amber fact created recently",
@@ -1590,21 +1590,21 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     test "then search fails before any Destination query is started" do
       start_runtime_with_lens()
 
-      for since <- invalid_earliest_creation_times() do
-        assert_raise ArgumentError, fn -> search(since: since) end
+      for ingested_at <- invalid_earliest_creation_times() do
+        assert_raise ArgumentError, fn -> search(ingested_at: ingested_at) end
         refute_receive {:destination_search, _, _, _, _}
 
-        assert_raise ArgumentError, fn -> Client.search(self(), runtime_since_request(since)) end
+        assert_raise ArgumentError, fn -> Client.search(self(), runtime_since_request(ingested_at)) end
         refute_receive {:destination_search, _, _, _, _}
       end
     end
 
     test "and the error identifies the rejected earliest creation time and its rejected value" do
-      for since <- invalid_earliest_creation_times() do
-        error = assert_raise ArgumentError, fn -> search(since: since) end
-        assert error.message =~ "since"
+      for ingested_at <- invalid_earliest_creation_times() do
+        error = assert_raise ArgumentError, fn -> search(ingested_at: ingested_at) end
+        assert error.message =~ "ingested_at"
         assert error.message =~ "earliest creation time"
-        assert error.message =~ inspect(since)
+        assert error.message =~ inspect(ingested_at)
       end
     end
   end
@@ -1613,12 +1613,12 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     test "then search fails before any Destination query is started" do
       start_runtime_with_lens()
 
-      for happened_since <- invalid_earliest_creation_times() do
-        assert_raise ArgumentError, fn -> search(happened_since: happened_since) end
+      for dated_at <- invalid_earliest_creation_times() do
+        assert_raise ArgumentError, fn -> search(dated_at: dated_at) end
         refute_receive {:destination_search, _, _, _, _}
 
         assert_raise ArgumentError, fn ->
-          Client.search(self(), %{runtime_since_request(nil) | happened_since: happened_since})
+          Client.search(self(), %{runtime_since_request(nil) | dated_at: dated_at})
         end
 
         refute_receive {:destination_search, _, _, _, _}
@@ -1626,11 +1626,11 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and the error identifies the rejected earliest event time and its rejected value" do
-      for happened_since <- invalid_earliest_creation_times() do
-        error = assert_raise ArgumentError, fn -> search(happened_since: happened_since) end
-        assert error.message =~ "happened_since"
+      for dated_at <- invalid_earliest_creation_times() do
+        error = assert_raise ArgumentError, fn -> search(dated_at: dated_at) end
+        assert error.message =~ "dated_at"
         assert error.message =~ "earliest event time"
-        assert error.message =~ inspect(happened_since)
+        assert error.message =~ inspect(dated_at)
       end
     end
   end
@@ -1645,12 +1645,12 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     ]
   end
 
-  defp runtime_since_request(since) do
+  defp runtime_since_request(ingested_at) do
     %Search{
       operator_id: "operator-one",
       query: "question",
       destinations: ["runtime-memory"],
-      since: since
+      ingested_at: ingested_at
     }
   end
 
@@ -1704,11 +1704,11 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     search([query: "amber", destinations: ["first"], writers: writers] ++ overrides)
   end
 
-  defp since_search(since, overrides \\ []) do
-    search([query: "amber", destinations: ["first"], since: since] ++ overrides)
+  defp ingested_at_search(ingested_at, overrides \\ []) do
+    search([query: "amber", destinations: ["first"], ingested_at: ingested_at] ++ overrides)
   end
 
-  defp since(%{since: since}), do: since
+  defp ingested_at(%{ingested_at: ingested_at}), do: ingested_at
 
   defp recent_fact_texts do
     [
@@ -1919,7 +1919,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
   # Memory written through `first-alpha` and `first-beta` on 2026-01-01 (the
   # given numbers of episodes and of entities, each entity a Learning with one
   # OWNS fact, each matching the query more strongly than any later result),
-  # then the moment returned as `since`, then the memory `seed_lens_graph/1`
+  # then the moment returned as `ingested_at`, then the memory `seed_lens_graph/1`
   # writes.
   defp seed_aged_memory(%{database: database} = graph, episodes, entities) do
     create_existing_indexes(database)
@@ -1947,13 +1947,13 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       %{"database" => database, "episodes" => episodes, "entities" => entities}
     )
 
-    since = DateTime.utc_now()
-    graph |> seed_lens_graph() |> Map.put(:since, since)
+    ingested_at = DateTime.utc_now()
+    graph |> seed_lens_graph() |> Map.put(:ingested_at, ingested_at)
   end
 
   defp event_time_search(overrides \\ []) do
     search(
-      [query: "amber", destinations: ["first"], happened_since: ~U[2026-06-01 00:00:00Z]] ++
+      [query: "amber", destinations: ["first"], dated_at: ~U[2026-06-01 00:00:00Z]] ++
         overrides
     )
   end

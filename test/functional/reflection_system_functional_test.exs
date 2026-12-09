@@ -2775,12 +2775,12 @@ defmodule Gralkor.ReflectionSystemFunctionalTest do
     {agent_server, artefact}
   end
 
-  defp timed_search(agent_server, happened_since) do
+  defp timed_search(agent_server, dated_at) do
     Client.search(agent_server, %Search{
       operator_id: "operator-one",
       query: "complete",
       destinations: ["reviews"],
-      happened_since: happened_since
+      dated_at: dated_at
     })
   end
 

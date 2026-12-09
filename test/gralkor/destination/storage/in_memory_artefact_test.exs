@@ -89,10 +89,10 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
 
       assert :ok = InMemory.put_artefact(output, "review", "operator-one", first)
 
-      assert {:ok, []} = happened_since_artefacts(output.destination, ~U[2021-01-01 00:00:00Z])
+      assert {:ok, []} = dated_at_artefacts(output.destination, ~U[2021-01-01 00:00:00Z])
 
       assert {:ok, [^first]} =
-               happened_since_artefacts(output.destination, ~U[2019-12-31 00:00:00Z])
+               dated_at_artefacts(output.destination, ~U[2019-12-31 00:00:00Z])
     end
   end
 
@@ -115,10 +115,10 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
                )
 
       assert {:ok, [^told_of_later]} =
-               happened_since_artefacts(output.destination, DateTime.utc_now())
+               dated_at_artefacts(output.destination, DateTime.utc_now())
 
       assert {:ok, [^told_of_long_ago, ^told_of_later]} =
-               happened_since_artefacts(output.destination, long_ago)
+               dated_at_artefacts(output.destination, long_ago)
     end
 
     test "and a search with an earliest creation time compares the time the artefact was stored" do
@@ -134,13 +134,13 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
       assert {:ok, %{episodes: [%{artefact: %{id: "long-ago"}}]}} =
                InMemory.search(output.destination, "operator-one", "",
                  limits: Gralkor.Search.limits(),
-                 since: before
+                 ingested_at: before
                )
 
       assert {:ok, %{episodes: []}} =
                InMemory.search(output.destination, "operator-one", "",
                  limits: Gralkor.Search.limits(),
-                 since: DateTime.add(DateTime.utc_now(), 3600)
+                 ingested_at: DateTime.add(DateTime.utc_now(), 3600)
                )
     end
   end
@@ -249,37 +249,37 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
 
   describe "when in-memory Destination storage is searched with an earliest creation time" do
     test "then only episodes stored at or after that time are returned" do
-      since = seed_ages()
+      ingested_at = seed_ages()
 
-      assert {:ok, %{episodes: episodes}} = since_search(since)
+      assert {:ok, %{episodes: episodes}} = ingested_at_search(ingested_at)
 
       assert [%{artefact: %{id: "new-review"}} | lens_episodes] = episodes
       assert Enum.map(lens_episodes, & &1.content) == ["alpha new", "direct at", "beta new"]
     end
 
     test "and only facts drawn from those episodes are returned" do
-      since = seed_ages()
+      ingested_at = seed_ages()
 
-      assert {:ok, %{facts: facts}} = since_search(since)
+      assert {:ok, %{facts: facts}} = ingested_at_search(ingested_at)
       assert Enum.map(facts, & &1.fact) == ["alpha new", "direct at", "beta new"]
     end
 
     test "and no nodes are returned" do
-      since = seed_ages()
-      assert {:ok, %{nodes: []}} = since_search(since)
+      ingested_at = seed_ages()
+      assert {:ok, %{nodes: []}} = ingested_at_search(ingested_at)
     end
 
     test "and included and excluded writers further restrict the remaining episodes" do
-      since = seed_ages()
+      ingested_at = seed_ages()
 
       assert {:ok, %{facts: [%{fact: "alpha new"}], episodes: [%{content: "alpha new"}]}} =
-               since_search(since, writers: ["lens:alpha"])
+               ingested_at_search(ingested_at, writers: ["lens:alpha"])
 
       assert {:ok, %{episodes: [%{artefact: %{id: "new-review"}}]}} =
-               since_search(since, writers: ["reflection:*"])
+               ingested_at_search(ingested_at, writers: ["reflection:*"])
 
       assert {:ok, %{facts: facts, episodes: [%{artefact: %{id: "new-review"}} | episodes]}} =
-               since_search(since, excluded_writers: ["lens:alpha"])
+               ingested_at_search(ingested_at, excluded_writers: ["lens:alpha"])
 
       assert Enum.map(episodes, & &1.content) == ["direct at", "beta new"]
       assert Enum.map(facts, & &1.fact) == ["direct at", "beta new"]
@@ -317,7 +317,7 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
 
       assert {:ok,
               %{episodes: [%{artefact: %{id: "new-review"}}, %{content: "beta stored recently"}]}} =
-               event_time_search(bound, since: bound)
+               event_time_search(bound, ingested_at: bound)
 
       assert {:ok, %{episodes: [%{content: "alpha told recently"}]}} =
                event_time_search(bound, writers: ["lens:alpha"])
@@ -332,7 +332,7 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
       bound = seed_event_times()
 
       assert {:ok, %{facts: facts, episodes: episodes}} =
-               event_time_search(bound, since: DateTime.add(bound, 1800))
+               event_time_search(bound, ingested_at: DateTime.add(bound, 1800))
 
       assert episode_contents(episodes) == ["beta stored recently"]
       assert Enum.map(facts, & &1.fact) == ["beta stored recently"]
@@ -340,21 +340,21 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
 
     test "and both times restrict the episodes whichever of the two is later" do
       bound = seed_event_times()
-      happened_since = DateTime.add(bound, 1800)
+      dated_at = DateTime.add(bound, 1800)
 
       assert {:ok, %{episodes: episodes}} =
-               event_time_search(happened_since, since: DateTime.add(bound, -7200))
+               event_time_search(dated_at, ingested_at: DateTime.add(bound, -7200))
 
       assert episode_contents(episodes) == ["alpha told recently", "beta stored recently"]
 
       assert {:ok, %{episodes: episodes}} =
-               event_time_search(happened_since, since: DateTime.add(bound, -1800))
+               event_time_search(dated_at, ingested_at: DateTime.add(bound, -1800))
 
       assert episode_contents(episodes) == ["beta stored recently"]
 
       assert {:ok,
               %{episodes: [%{artefact: %{id: "new-review"}}, %{content: "beta stored recently"}]}} =
-               event_time_search(DateTime.add(bound, -1800), since: bound)
+               event_time_search(DateTime.add(bound, -1800), ingested_at: bound)
 
       assert {:ok, %{episodes: episodes}} = event_time_search(DateTime.add(bound, -1800))
       assert "alpha told recently" in episode_contents(episodes)
@@ -410,7 +410,7 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
       %Destination{name: "observations"},
       "operator-one",
       "q",
-      [limits: Gralkor.Search.limits(), happened_since: bound] ++ opts
+      [limits: Gralkor.Search.limits(), dated_at: bound] ++ opts
     )
   end
 
@@ -430,16 +430,16 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
              )
 
     Process.sleep(2)
-    since = DateTime.utc_now()
-    earlier = DateTime.add(since, -3600)
-    later = DateTime.add(since, 3600)
+    ingested_at = DateTime.utc_now()
+    earlier = DateTime.add(ingested_at, -3600)
+    later = DateTime.add(ingested_at, 3600)
 
     for {content, writer, stored_at} <- [
           {"alpha old", %{lens: "alpha"}, earlier},
           {"beta old", %{lens: "beta"}, earlier},
           {"direct old", %{writer: :direct}, earlier},
           {"alpha new", %{lens: "alpha"}, later},
-          {"direct at", %{writer: :direct}, since},
+          {"direct at", %{writer: :direct}, ingested_at},
           {"beta new", %{lens: "beta"}, later}
         ] do
       add_episode(
@@ -455,15 +455,15 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
                artefact("new-review", %{"summary" => "new"})
              )
 
-    since
+    ingested_at
   end
 
-  defp since_search(since, opts \\ []) do
+  defp ingested_at_search(ingested_at, opts \\ []) do
     InMemory.search(
       %Destination{name: "observations"},
       "operator-one",
       "q",
-      [limits: Gralkor.Search.limits(), since: since] ++ opts
+      [limits: Gralkor.Search.limits(), ingested_at: ingested_at] ++ opts
     )
   end
 
@@ -510,11 +510,11 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
   defp artefact(id, payload),
     do: %Artefact{id: id, payload: payload}
 
-  defp happened_since_artefacts(destination, happened_since) do
+  defp dated_at_artefacts(destination, dated_at) do
     with {:ok, %{episodes: episodes}} <-
            InMemory.search(destination, "operator-one", "",
              limits: Gralkor.Search.limits(),
-             happened_since: happened_since
+             dated_at: dated_at
            ) do
       {:ok, Enum.map(episodes, &struct!(Artefact, &1.artefact))}
     end

@@ -317,8 +317,8 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                    edge_types: ["OWNS"],
                    writers: ["lens:alpha", "direct"],
                    excluded_writers: ["lens:beta"],
-                   since: ~U[2026-06-01 00:00:00Z],
-                   happened_since: ~U[2026-05-01 00:00:00Z]
+                   ingested_at: ~U[2026-06-01 00:00:00Z],
+                   dated_at: ~U[2026-05-01 00:00:00Z]
                  ],
                  recording_search_memory(test_pid)
                )
@@ -331,8 +331,8 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                edge_types: ["OWNS"],
                writers: ["lens:alpha", "direct"],
                excluded_writers: ["lens:beta"],
-               since: ~U[2026-06-01 00:00:00Z],
-               happened_since: ~U[2026-05-01 00:00:00Z]
+               ingested_at: ~U[2026-06-01 00:00:00Z],
+               dated_at: ~U[2026-05-01 00:00:00Z]
              ]
     end
 
@@ -355,8 +355,8 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                edge_types: nil,
                writers: nil,
                excluded_writers: nil,
-               since: nil,
-               happened_since: nil
+               ingested_at: nil,
+               dated_at: nil
              ]
     end
   end

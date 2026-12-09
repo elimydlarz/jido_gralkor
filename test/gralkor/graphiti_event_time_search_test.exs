@@ -145,29 +145,29 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "then a fact is admitted only when the time it became true, else its episode's reference time, else its creation time, is at or after it",
          %{instance: instance} do
-      found = run(instance, "facts(Filters(happened_since=BOUND))")
+      found = run(instance, "facts(Filters(dated_at=BOUND))")
       assert Enum.sort(found) == Enum.sort(@event_facts)
     end
 
     test "and an entity is admitted only when it was created at or after it",
          %{instance: instance} do
-      assert run(instance, "entities(Filters(happened_since=BOUND))") == ["new-entity"]
+      assert run(instance, "entities(Filters(dated_at=BOUND))") == ["new-entity"]
     end
 
     test "and an episode is admitted only when its reference time is at or after it",
          %{instance: instance} do
-      found = run(instance, "episodes(Filters(happened_since=BOUND))")
+      found = run(instance, "episodes(Filters(dated_at=BOUND))")
       assert Enum.sort(found) == ["amber recent event", "amber recent event in august"]
     end
 
     test "and each admission is applied inside its query, before its limit",
          %{instance: instance} do
-      assert run(instance, "facts(Filters(happened_since=BOUND), limit=2)") ==
+      assert run(instance, "facts(Filters(dated_at=BOUND), limit=2)") ==
                ["true-recently", "true-in-august"]
 
-      assert run(instance, "entities(Filters(happened_since=BOUND), limit=1)") == ["new-entity"]
+      assert run(instance, "entities(Filters(dated_at=BOUND), limit=1)") == ["new-entity"]
 
-      assert length(run(instance, "episodes(Filters(happened_since=BOUND), limit=2)")) == 2
+      assert length(run(instance, "episodes(Filters(dated_at=BOUND), limit=2)")) == 2
     end
 
     test "and an earliest creation time and included and excluded writers are applied in the same queries",
@@ -175,22 +175,22 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       found =
         run(instance, """
         recorded(lambda: facts(Filters(
-            happened_since=BOUND, since='2026-10-01T00:00:00Z', writers=['lens:*'], excluded_writers=['lens:beta'],
+            dated_at=BOUND, ingested_at='2026-10-01T00:00:00Z', writers=['lens:*'], excluded_writers=['lens:beta'],
         )))
         """)
 
       {uuids, sent} = found
       assert Enum.sort(uuids) == ["created-recently", "true-recently"]
 
-      queries = Enum.filter(sent, &(&1["cypher"] =~ "$gralkor_happened_since"))
+      queries = Enum.filter(sent, &(&1["cypher"] =~ "$gralkor_dated_at"))
       assert queries != []
 
       for query <- queries,
-          clause <- ["$gralkor_since", "_gralkor_writers", "$gralkor_excluded_writers"] do
+          clause <- ["$gralkor_ingested_at", "_gralkor_writers", "$gralkor_excluded_writers"] do
         assert query["cypher"] =~ clause
       end
 
-      assert run(instance, "episodes(Filters(happened_since=BOUND, writers=['lens:beta']))") ==
+      assert run(instance, "episodes(Filters(dated_at=BOUND, writers=['lens:beta']))") ==
                ["amber recent event in august"]
     end
   end
@@ -201,12 +201,12 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     test "then the earliest event time is applied to what the vector index gives, inside the same query",
          %{instance: instance} do
       {uuids, sent} =
-        run(instance, "recorded(lambda: facts(Filters(happened_since=BOUND), limit=4))")
+        run(instance, "recorded(lambda: facts(Filters(dated_at=BOUND), limit=4))")
 
       assert Enum.sort(uuids) == Enum.sort(@recent_facts)
       [lookup] = Enum.filter(sent, &(&1["cypher"] =~ "db.idx.vector"))
-      assert lookup["cypher"] =~ "$gralkor_happened_since"
-      {clause, _} = :binary.match(lookup["cypher"], "$gralkor_happened_since")
+      assert lookup["cypher"] =~ "$gralkor_dated_at"
+      {clause, _} = :binary.match(lookup["cypher"], "$gralkor_dated_at")
       {limit, _} = :binary.match(lookup["cypher"], "LIMIT $limit")
       assert clause < limit
       refute Enum.any?(sent, &(&1["cypher"] =~ "vec.cosineDistance"))
@@ -221,7 +221,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       [wrapped, own] =
         run(instance, """
         async def both():
-            restriction = Filters(happened_since=BOUND, excluded_writers=['lens:beta'])
+            restriction = Filters(dated_at=BOUND, excluded_writers=['lens:beta'])
             return [await facts(restriction), await facts(restriction, wrapped=False)]
         both()
         """)
@@ -232,11 +232,11 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "and the fact query finds its facts through the range indexes of their times before it reads any entity",
          %{instance: instance} do
-      {_uuids, sent} = run(instance, "recorded(lambda: facts(Filters(happened_since=BOUND)))")
+      {_uuids, sent} = run(instance, "recorded(lambda: facts(Filters(dated_at=BOUND)))")
 
-      [query] = Enum.filter(sent, &(&1["cypher"] =~ "$gralkor_happened_since"))
+      [query] = Enum.filter(sent, &(&1["cypher"] =~ "$gralkor_dated_at"))
       cypher = query["cypher"]
-      {clause, _} = :binary.match(cypher, "$gralkor_happened_since")
+      {clause, _} = :binary.match(cypher, "$gralkor_dated_at")
       {start_node, _} = :binary.match(cypher, "startNode(e)")
       assert clause < start_node
 
@@ -253,28 +253,28 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "then a fact or an entity is admitted only when it passes both, whichever of the two times is later",
          %{instance: instance} do
-      assert instance |> run("facts(Filters(since=OCTOBER, happened_since=BOUND))") |> Enum.sort() ==
+      assert instance |> run("facts(Filters(ingested_at=OCTOBER, dated_at=BOUND))") |> Enum.sort() ==
                ["created-recently", "told-recently", "true-recently"]
 
-      assert instance |> run("facts(Filters(since=MID_MAY, happened_since=BOUND))") |> Enum.sort() ==
+      assert instance |> run("facts(Filters(ingested_at=MID_MAY, dated_at=BOUND))") |> Enum.sort() ==
                Enum.sort(@recent_facts)
 
-      assert run(instance, "entities(Filters(since=OCTOBER, happened_since=LONG_AGO))") ==
+      assert run(instance, "entities(Filters(ingested_at=OCTOBER, dated_at=LONG_AGO))") ==
                ["new-entity"]
 
-      assert run(instance, "entities(Filters(since=LONG_AGO, happened_since=OCTOBER))") ==
+      assert run(instance, "entities(Filters(ingested_at=LONG_AGO, dated_at=OCTOBER))") ==
                ["new-entity"]
 
-      assert length(run(instance, "entities(Filters(since=LONG_AGO, happened_since=LONG_AGO))")) ==
+      assert length(run(instance, "entities(Filters(ingested_at=LONG_AGO, dated_at=LONG_AGO))")) ==
                7
     end
 
     test "and an episode is admitted only when it passes both", %{instance: instance} do
-      assert run(instance, "episodes(Filters(since=OCTOBER, happened_since=BOUND))") ==
+      assert run(instance, "episodes(Filters(ingested_at=OCTOBER, dated_at=BOUND))") ==
                ["amber recent event"]
 
       assert instance
-             |> run("episodes(Filters(since=MID_MAY, happened_since=BOUND))")
+             |> run("episodes(Filters(ingested_at=MID_MAY, dated_at=BOUND))")
              |> Enum.sort() == ["amber recent event", "amber recent event in august"]
     end
   end
@@ -303,12 +303,12 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "then the fact query reads through a range index only the facts created at or after it, before it binds any entity",
          %{instance: instance} do
-      assert fact_index_reads(instance, "Filters(since=BOUND)") == 6
+      assert fact_index_reads(instance, "Filters(ingested_at=BOUND)") == 6
     end
 
     test "and the entity query reads through a range index only the entities created at or after it",
          %{instance: instance} do
-      assert entity_index_reads(instance, "Filters(since=BOUND)") == 1
+      assert entity_index_reads(instance, "Filters(ingested_at=BOUND)") == 1
     end
   end
 
@@ -317,12 +317,12 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "then the fact query reads through range indexes only the facts with a time at or after it, before it binds any entity",
          %{instance: instance} do
-      assert fact_index_reads(instance, "Filters(happened_since=BOUND)") == 7
+      assert fact_index_reads(instance, "Filters(dated_at=BOUND)") == 7
     end
 
     test "and the entity query reads through a range index only the entities created at or after it",
          %{instance: instance} do
-      assert entity_index_reads(instance, "Filters(happened_since=BOUND)") == 1
+      assert entity_index_reads(instance, "Filters(dated_at=BOUND)") == 1
     end
   end
 
@@ -336,10 +336,10 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "and the fact query reads through a range index only the facts the later time admits, before it binds any entity",
          %{instance: instance} do
-      assert fact_index_reads(instance, "Filters(since=OCTOBER, happened_since=BOUND)") == 5
-      assert fact_index_reads(instance, "Filters(since=MID_MAY, happened_since=BOUND)") == 7
-      assert fact_index_reads(instance, "Filters(since=OCTOBER, happened_since=LONG_AGO)") == 5
-      assert fact_index_reads(instance, "Filters(since=LONG_AGO, happened_since=OCTOBER)") == 5
+      assert fact_index_reads(instance, "Filters(ingested_at=OCTOBER, dated_at=BOUND)") == 5
+      assert fact_index_reads(instance, "Filters(ingested_at=MID_MAY, dated_at=BOUND)") == 7
+      assert fact_index_reads(instance, "Filters(ingested_at=OCTOBER, dated_at=LONG_AGO)") == 5
+      assert fact_index_reads(instance, "Filters(ingested_at=LONG_AGO, dated_at=OCTOBER)") == 5
     end
 
     test "and the earlier time is checked on each fact read, in a form no range index serves",
@@ -354,9 +354,9 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "and the entity query reads through a range index only the entities created at or after the later time",
          %{instance: instance} do
-      assert entity_index_reads(instance, "Filters(since=OCTOBER, happened_since=LONG_AGO)") == 1
-      assert entity_index_reads(instance, "Filters(since=LONG_AGO, happened_since=OCTOBER)") == 1
-      assert entity_index_reads(instance, "Filters(since=LONG_AGO, happened_since=LONG_AGO)") == 7
+      assert entity_index_reads(instance, "Filters(ingested_at=OCTOBER, dated_at=LONG_AGO)") == 1
+      assert entity_index_reads(instance, "Filters(ingested_at=LONG_AGO, dated_at=OCTOBER)") == 1
+      assert entity_index_reads(instance, "Filters(ingested_at=LONG_AGO, dated_at=LONG_AGO)") == 7
     end
   end
 
@@ -381,7 +381,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       cypher = lookup["cypher"]
       {limit, _} = :binary.match(cypher, "LIMIT $limit")
 
-      for parameter <- ["$gralkor_since", "$gralkor_happened_since"] do
+      for parameter <- ["$gralkor_ingested_at", "$gralkor_dated_at"] do
         {at, _} = :binary.match(cypher, parameter)
         assert at < limit, "#{kind} #{restriction} #{parameter}"
 
@@ -395,11 +395,11 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
   defp assert_exact_fallbacks_apply_both_times(instance) do
     expected = %{
-      "Filters(since=OCTOBER, happened_since=BOUND)" => %{
+      "Filters(ingested_at=OCTOBER, dated_at=BOUND)" => %{
         "facts" => ["true-recently", "told-recently", "created-recently"],
         "entities" => ["new-entity"]
       },
-      "Filters(since=MID_MAY, happened_since=BOUND)" => %{
+      "Filters(ingested_at=MID_MAY, dated_at=BOUND)" => %{
         "facts" => @recent_facts,
         "entities" => ["new-entity"]
       }
@@ -409,8 +409,8 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       {found, sent} = run(instance, "recorded(lambda: #{kind}(#{restriction}, group_ids=None))")
       assert Enum.any?(sent, &(&1["cypher"] =~ "db.idx.vector")), "#{kind} #{restriction}"
       [exact] = Enum.filter(sent, &(&1["cypher"] =~ "vec.cosineDistance"))
-      assert exact["cypher"] =~ "$gralkor_since", "#{kind} #{restriction}"
-      assert exact["cypher"] =~ "$gralkor_happened_since", "#{kind} #{restriction}"
+      assert exact["cypher"] =~ "$gralkor_ingested_at", "#{kind} #{restriction}"
+      assert exact["cypher"] =~ "$gralkor_dated_at", "#{kind} #{restriction}"
       assert found == expected[restriction][kind], "#{kind} #{restriction}"
     end
   end
@@ -430,17 +430,17 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     )
 
     for {search, expected} <- [
-          # happened_since later: planned-long-ago and planned-early fail only since,
-          # true-long-ago and told-long-ago (0.99) only happened_since.
-          {"facts(Filters(since=MID_MAY, happened_since=BOUND), limit=3, group_ids=None)",
+          # dated_at later: planned-long-ago and planned-early fail only ingested_at,
+          # true-long-ago and told-long-ago (0.99) only dated_at.
+          {"facts(Filters(ingested_at=MID_MAY, dated_at=BOUND), limit=3, group_ids=None)",
            ["true-recently", "true-in-august", "told-recently"]},
-          # since later: true-in-august (0.89) fails only since, true-long-ago and
-          # told-long-ago only happened_since.
-          {"facts(Filters(since=OCTOBER, happened_since=BOUND), limit=2, group_ids=None)",
+          # ingested_at later: true-in-august (0.89) fails only ingested_at, true-long-ago and
+          # told-long-ago only dated_at.
+          {"facts(Filters(ingested_at=OCTOBER, dated_at=BOUND), limit=2, group_ids=None)",
            ["true-recently", "told-recently"]},
-          {"entities(Filters(since=OCTOBER, happened_since=LONG_AGO), limit=1, group_ids=None)",
+          {"entities(Filters(ingested_at=OCTOBER, dated_at=LONG_AGO), limit=1, group_ids=None)",
            ["new-entity"]},
-          {"entities(Filters(since=LONG_AGO, happened_since=OCTOBER), limit=1, group_ids=None)",
+          {"entities(Filters(ingested_at=LONG_AGO, dated_at=OCTOBER), limit=1, group_ids=None)",
            ["new-entity"]}
         ] do
       {found, sent} = run(instance, "recorded(lambda: #{search})")
@@ -450,8 +450,8 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     end
 
     for search <- [
-          "Filters(since=MID_MAY, happened_since=BOUND), limit=3, group_ids=None",
-          "Filters(since=OCTOBER, happened_since=BOUND), limit=2, group_ids=None"
+          "Filters(ingested_at=MID_MAY, dated_at=BOUND), limit=3, group_ids=None",
+          "Filters(ingested_at=OCTOBER, dated_at=BOUND), limit=2, group_ids=None"
         ] do
       [wrapped, own] =
         run(instance, """
@@ -466,10 +466,10 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
   defp assert_both_times_fact_query_matches_own(instance) do
     for {restriction, expected} <- [
-          {"Filters(since=OCTOBER, happened_since=BOUND)",
+          {"Filters(ingested_at=OCTOBER, dated_at=BOUND)",
            ["true-recently", "told-recently", "created-recently"]},
-          {"Filters(since=MID_MAY, happened_since=BOUND)", @recent_facts},
-          {"Filters(since=BOUND, happened_since=BOUND)", @recent_facts}
+          {"Filters(ingested_at=MID_MAY, dated_at=BOUND)", @recent_facts},
+          {"Filters(ingested_at=BOUND, dated_at=BOUND)", @recent_facts}
         ] do
       [wrapped, own] =
         run(instance, """
@@ -489,10 +489,10 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
   defp assert_earlier_time_checked_per_fact(instance) do
     for {restriction, later, earlier} <- [
-          {"Filters(since=OCTOBER, happened_since=BOUND)", "$gralkor_since",
-           "$gralkor_happened_since"},
-          {"Filters(since=MID_MAY, happened_since=BOUND)", "$gralkor_happened_since",
-           "$gralkor_since"}
+          {"Filters(ingested_at=OCTOBER, dated_at=BOUND)", "$gralkor_ingested_at",
+           "$gralkor_dated_at"},
+          {"Filters(ingested_at=MID_MAY, dated_at=BOUND)", "$gralkor_dated_at",
+           "$gralkor_ingested_at"}
         ] do
       served = time_clauses_served_by_index(instance, restriction)
       assert Enum.any?(served, fn {clause, indexed} -> clause =~ later and indexed end)
@@ -507,13 +507,13 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     refute "reference_time" in fact_index_properties(instance)
 
     for {restriction, read} <- [
-          {"Filters(since=MID_MAY, happened_since=BOUND)", 6},
-          {"Filters(since=OCTOBER, happened_since=BOUND)", 5},
-          {"Filters(since=BOUND, happened_since=OCTOBER)", 6}
+          {"Filters(ingested_at=MID_MAY, dated_at=BOUND)", 6},
+          {"Filters(ingested_at=OCTOBER, dated_at=BOUND)", 5},
+          {"Filters(ingested_at=BOUND, dated_at=OCTOBER)", 6}
         ] do
       served = time_clauses_served_by_index(instance, restriction)
 
-      assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_since" and indexed end),
+      assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_ingested_at" and indexed end),
              restriction
 
       assert fact_index_reads(instance, restriction) == read, restriction
@@ -521,15 +521,15 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
   end
 
   defp assert_equal_times_read_creation_time_through_index(instance) do
-    served = time_clauses_served_by_index(instance, "Filters(since=BOUND, happened_since=BOUND)")
+    served = time_clauses_served_by_index(instance, "Filters(ingested_at=BOUND, dated_at=BOUND)")
 
-    assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_since" and indexed end)
+    assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_ingested_at" and indexed end)
 
     refute Enum.any?(served, fn {clause, indexed} ->
-             clause =~ "$gralkor_happened_since" and indexed
+             clause =~ "$gralkor_dated_at" and indexed
            end)
 
-    assert fact_index_reads(instance, "Filters(since=BOUND, happened_since=BOUND)") == 6
+    assert fact_index_reads(instance, "Filters(ingested_at=BOUND, dated_at=BOUND)") == 6
   end
 
   defp start_real_embedded_pool(_context) do
@@ -594,8 +594,8 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
   defp both_times_searches do
     for kind <- ["facts", "entities"],
         restriction <- [
-          "Filters(since=OCTOBER, happened_since=BOUND)",
-          "Filters(since=MID_MAY, happened_since=BOUND)"
+          "Filters(ingested_at=OCTOBER, dated_at=BOUND)",
+          "Filters(ingested_at=MID_MAY, dated_at=BOUND)"
         ],
         do: {kind, restriction}
   end
@@ -651,7 +651,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     where
     |> top_level_conjuncts()
-    |> Enum.filter(&(&1 =~ "$gralkor_since" or &1 =~ "$gralkor_happened_since"))
+    |> Enum.filter(&(&1 =~ "$gralkor_ingested_at" or &1 =~ "$gralkor_dated_at"))
     |> Enum.map(fn clause ->
       plan =
         explain(instance, "MATCH ()-[e:RELATES_TO]->() WHERE #{clause} RETURN e.uuid", parameters)
@@ -661,7 +661,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
   end
 
   defp time_parameters(query) do
-    Enum.filter(query, fn {key, _} -> key in ["gralkor_since", "gralkor_happened_since"] end)
+    Enum.filter(query, fn {key, _} -> key in ["gralkor_ingested_at", "gralkor_dated_at"] end)
   end
 
   defp top_level_conjuncts(where), do: conjuncts(where, 0, "", [])

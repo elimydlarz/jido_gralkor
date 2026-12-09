@@ -738,7 +738,7 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
     consumer_returned_artefact = consumer_reflection_result.artefact
 
     since_reflection_search =
-      since_search_until(
+      ingested_at_search_until(
         agent,
         reflection_triggered_at,
         "#{consumer_artefact_id} private deployment codename Juniper Muscat Kestrel Quito Cedar Amman",
@@ -1126,41 +1126,41 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
   end
 
   # Searches every Destination operator one can read through
-  # `Gralkor.Client.search/2` for memory created at or after `since`, retrying
+  # `Gralkor.Client.search/2` for memory created at or after `ingested_at`, retrying
   # until `predicate` holds or attempts run out.
-  defp since_search_until(agent, since, query, predicate, attempts \\ 60) do
+  defp ingested_at_search_until(agent, ingested_at, query, predicate, attempts \\ 60) do
     assert {:ok, results} =
              Client.search(agent, %Search{
                operator_id: @operator_one,
                query: query,
-               since: since
+               ingested_at: ingested_at
              })
 
     if predicate.(results) or attempts <= 1 do
       results
     else
       Process.sleep(1_000)
-      since_search_until(agent, since, query, predicate, attempts - 1)
+      ingested_at_search_until(agent, ingested_at, query, predicate, attempts - 1)
     end
   end
 
   # Searches every Destination operator one can read for memory created at or
-  # after `since` that tells of a time at or after `happened_since`, retrying
+  # after `ingested_at` that tells of a time at or after `dated_at`, retrying
   # until `predicate` holds or attempts run out.
-  defp both_times_search_until(agent, since, happened_since, query, predicate, attempts \\ 60) do
+  defp both_times_search_until(agent, ingested_at, dated_at, query, predicate, attempts \\ 60) do
     assert {:ok, results} =
              Client.search(agent, %Search{
                operator_id: @operator_one,
                query: query,
-               since: since,
-               happened_since: happened_since
+               ingested_at: ingested_at,
+               dated_at: dated_at
              })
 
     if predicate.(results) or attempts <= 1 do
       results
     else
       Process.sleep(1_000)
-      both_times_search_until(agent, since, happened_since, query, predicate, attempts - 1)
+      both_times_search_until(agent, ingested_at, dated_at, query, predicate, attempts - 1)
     end
   end
 
@@ -1174,26 +1174,26 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
   defp lens_episodes(results), do: Enum.flat_map(results, & &1.episodes)
 
   # Searches every Destination operator one can read for memory that tells of
-  # a time at or after `happened_since`.
-  defp happened_search(agent, happened_since, query) do
+  # a time at or after `dated_at`.
+  defp happened_search(agent, dated_at, query) do
     assert {:ok, results} =
              Client.search(agent, %Search{
                operator_id: @operator_one,
                query: query,
-               happened_since: happened_since
+               dated_at: dated_at
              })
 
     results
   end
 
-  defp happened_search_until(agent, happened_since, query, predicate, attempts \\ 60) do
-    results = happened_search(agent, happened_since, query)
+  defp happened_search_until(agent, dated_at, query, predicate, attempts \\ 60) do
+    results = happened_search(agent, dated_at, query)
 
     if predicate.(results) or attempts <= 1 do
       results
     else
       Process.sleep(1_000)
-      happened_search_until(agent, happened_since, query, predicate, attempts - 1)
+      happened_search_until(agent, dated_at, query, predicate, attempts - 1)
     end
   end
 
