@@ -304,14 +304,24 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     test "and the fact and entity queries that answer when too few of what the vector indexes give pass apply both times",
          %{instance: instance} do
+      expected = %{
+        "Filters(since=OCTOBER, happened_since=BOUND)" => %{
+          "facts" => ["true-recently", "told-recently", "created-recently"],
+          "entities" => ["new-entity"]
+        },
+        "Filters(since=MID_MAY, happened_since=BOUND)" => %{
+          "facts" => @recent_facts,
+          "entities" => ["new-entity"]
+        }
+      }
+
       for {kind, restriction} <- both_times_searches() do
         {found, sent} = run(instance, "recorded(lambda: #{kind}(#{restriction}, group_ids=None))")
         assert Enum.any?(sent, &(&1["cypher"] =~ "db.idx.vector")), "#{kind} #{restriction}"
         [exact] = Enum.filter(sent, &(&1["cypher"] =~ "vec.cosineDistance"))
-        assert exact["cypher"] =~ "$gralkor_since"
-        assert exact["cypher"] =~ "$gralkor_happened_since"
-        assert found == run(instance, "#{kind}(#{restriction}, group_ids=None)")
-        assert found != []
+        assert exact["cypher"] =~ "$gralkor_since", "#{kind} #{restriction}"
+        assert exact["cypher"] =~ "$gralkor_happened_since", "#{kind} #{restriction}"
+        assert found == expected[restriction][kind], "#{kind} #{restriction}"
       end
     end
   end
