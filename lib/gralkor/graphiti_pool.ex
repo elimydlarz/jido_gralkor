@@ -1452,10 +1452,12 @@ defmodule Gralkor.GraphitiPool do
       resolves relative dates in the content against. Without it, the time of
       the write. Anything else raises `ArgumentError` before any graph work.
       With `:uuid`, the first stored write of the identified episode fixes
-      its reference time: a repeat of a marked episode changes nothing, and a
-      repeat that resumes an unmarked episode's extraction gives graphiti the
-      stored episode's `valid_at`, whatever reference time or none it
-      supplies. On FalkorDB a write that fails before its claim-fenced
+      its reference time: a repeat of a marked episode changes nothing, and
+      graphiti reads back the stored episode, its `valid_at` included, when a
+      repeat resumes an unmarked episode's extraction. A resuming repeat that
+      supplies a reference time gives graphiti the stored `valid_at` as the
+      time its window of previous episodes ends; one that supplies none keeps
+      the window 19.7.0 used, ending at the time of the repeat. On FalkorDB a write that fails before its claim-fenced
       transaction commits stores no episode, so its retry is a first write.
   """
   @spec add_episode(
@@ -2069,9 +2071,11 @@ defmodule Gralkor.GraphitiPool do
                                 return 'conflict'
                             if await extraction_complete():
                                 return 'existing'
-                            # The first write fixed the episode's reference time;
-                            # resumed extraction keeps it, whatever this write supplies.
-                            if existing.valid_at is not None:
+                            # The first write fixed the episode's reference time; a
+                            # repeat that supplies a time resumes extraction with the
+                            # stored one. A repeat without a time keeps 19.7.0's window
+                            # of previous episodes, up to the time of the repeat.
+                            if reference_time is not None and existing.valid_at is not None:
                                 kwargs['reference_time'] = existing.valid_at
 
                         token = guard.set(dict(
