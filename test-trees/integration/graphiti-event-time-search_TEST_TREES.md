@@ -36,6 +36,7 @@ when a memory search, which names no group, runs without vector indexes
     and the earlier time is checked on each fact read, in a form no range index serves
     and when the times are equal, the earliest creation time is the one read through a range index
     and the entity query reads through a range index only the entities created at or after the later time
-    while the facts' reference times have no range index, as while FalkorDB rebuilds the facts' index after an upgrade
-      then the fact query reads through a range index only the facts created at or after the earliest creation time, whichever time is later
-      and the fact query returns, in order, what the graph library's own query returns
+
+when a memory search with both times runs while the facts' reference times have no range index, as during a rebuild
+  then the fact query reads through the creation-time range index, whichever time is later
+  and the fact query returns, in order, what the graph library's own query returns

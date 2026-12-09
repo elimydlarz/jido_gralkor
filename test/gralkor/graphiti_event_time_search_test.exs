@@ -355,10 +355,10 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     end
   end
 
-  describe "when a memory search, which names no group, runs without vector indexes > where both times are supplied > while the facts' reference times have no range index, as while FalkorDB rebuilds the facts' index after an upgrade" do
+  describe "when a memory search with both times runs while the facts' reference times have no range index, as during a rebuild" do
     setup [:start_real_embedded_pool, :seed_without_vector_indexes, :drop_reference_time_index]
 
-    test "then the fact query reads through a range index only the facts created at or after the earliest creation time, whichever time is later",
+    test "then the fact query reads through the creation-time range index, whichever time is later",
          %{instance: instance} do
       assert_creation_time_read_through_index(instance)
     end
