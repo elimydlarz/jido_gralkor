@@ -352,7 +352,8 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
 
       assert episode_contents(episodes) == ["beta stored recently"]
 
-      assert {:ok, %{episodes: [%{artefact: %{id: "new-review"}}, %{content: "beta stored recently"}]}} =
+      assert {:ok,
+              %{episodes: [%{artefact: %{id: "new-review"}}, %{content: "beta stored recently"}]}} =
                event_time_search(DateTime.add(bound, -1800), since: bound)
 
       assert {:ok, %{episodes: episodes}} = event_time_search(DateTime.add(bound, -1800))
