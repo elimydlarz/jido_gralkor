@@ -873,6 +873,74 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
   end
 
+  describe "when a caller searches memory > where both an earliest creation time and an earliest event time are supplied" do
+    test "then a result is returned only when it was created at or after the earliest creation time and tells of a time at or after the earliest event time" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
+               event_time_search(since: ~U[2026-10-01 00:00:00Z])
+
+      assert fact_texts(facts) == [
+               "amber fact created recently",
+               "amber fact told recently",
+               "amber fact true recently"
+             ]
+
+      assert node_names(nodes) == ["amber new entity", "amber new team"]
+      assert episode_contents(episodes) == ["amber recent event"]
+    end
+
+    test "and both times restrict the results whichever of the two is later" do
+      start_native_graph() |> seed_event_times(0)
+
+      assert {:ok, [%{facts: facts, episodes: episodes}]} = event_time_search()
+      assert "amber fact planned early" in fact_texts(facts)
+
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
+               event_time_search(since: ~U[2026-05-15 00:00:00Z])
+
+      assert fact_texts(facts) == recent_event_fact_texts() -- ["amber fact planned early"]
+      assert node_names(nodes) == ["amber new entity", "amber new team"]
+      assert episode_contents(episodes) == ["amber recent event", "amber recent event in august"]
+
+      assert {:ok, [%{facts: facts}]} =
+               search(
+                 query: "amber",
+                 destinations: ["first"],
+                 since: ~U[2026-06-01 00:00:00Z],
+                 happened_since: ~U[2026-01-01 00:00:00Z]
+               )
+
+      assert fact_texts(facts) == [
+               "amber fact created recently",
+               "amber fact told long ago",
+               "amber fact told recently",
+               "amber fact true in august",
+               "amber fact true long ago",
+               "amber fact true recently"
+             ]
+    end
+
+    test "and results either time rejects cannot consume any per-Destination limit" do
+      start_native_graph() |> seed_event_times(60)
+
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
+               event_time_search(since: ~U[2026-05-15 00:00:00Z])
+
+      assert fact_texts(facts) == recent_event_fact_texts() -- ["amber fact planned early"]
+      assert length(nodes) == 2
+      assert length(episodes) == 2
+
+      assert {:ok, [%{facts: facts}]} = event_time_search(since: ~U[2026-10-01 00:00:00Z])
+
+      assert fact_texts(facts) == [
+               "amber fact created recently",
+               "amber fact told recently",
+               "amber fact true recently"
+             ]
+    end
+  end
+
   describe "when a search names a writer" do
     test "then `lens:<name>` names the Lens of that name" do
       start_native_graph() |> seed_lens_graph() |> record_seeded_writers()
@@ -1877,6 +1945,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
   defp recent_event_fact_texts do
     [
       "amber fact created recently",
+      "amber fact planned early",
       "amber fact told recently",
       "amber fact true in august",
       "amber fact true recently"
@@ -1885,7 +1954,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
 
   # Memory in `first` that tells of times before and after 2026-06-01: episodes
   # by reference time, facts by when they became true, else their episode's
-  # reference time, else their creation, and entities by creation. `older`
+  # reference time, else their creation, and entities by creation; one fact,
+  # created on 2026-05-01, tells of 2026-08-01. `older`
   # more episodes, facts, and entities tell only of 2026-01-01.
   defp seed_event_times(%{database: database} = graph, older) do
     create_existing_indexes(database)
@@ -1898,6 +1968,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       august = '2026-08-01T00:00:00+00:00'
       recent = '2026-07-01T00:00:00+00:00'
       created = '2026-11-01T00:00:00+00:00'
+      early = '2026-05-01T00:00:00+00:00'
       alpha = ['lens:first-alpha']
       beta = ['lens:first-beta']
       graph.query(
@@ -1938,6 +2009,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
           ['amber fact told long ago', 'OWNS', None, old, created, alpha],
           ['amber fact created recently', 'OWNS', None, None, created, alpha],
           ['amber fact created long ago', 'OWNS', None, None, old, alpha],
+          ['amber fact planned early', 'OWNS', august, None, early, alpha],
         ] + [['amber amber older fact ' + str(i), 'OWNS', old, old, old, alpha] for i in range(older)]},
       )
       None
