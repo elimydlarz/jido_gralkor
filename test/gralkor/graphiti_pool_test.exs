@@ -3177,7 +3177,7 @@ defmodule Gralkor.GraphitiPoolTest do
     end
   end
 
-  describe "when a memory search is run for a group > while neither node labels, edge types, included writers, excluded writers, an earliest creation time, nor an earliest event time are supplied" do
+  describe "when a memory search is run for a group > while no node labels, edge types, included or excluded writers, or earliest creation or event times are supplied" do
     test "then the single search's filter leaves every node and edge eligible" do
       {_results, recorded} = memory_search_result()
       assert recorded["filter_class"] == "SearchFilters"
