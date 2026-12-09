@@ -127,9 +127,17 @@ if the callback is invalid, an invocation or operator identifier is missing or b
 if submission options include anything other than inference, tool executor, tools, or tool context
   then submission returns the unsupported options before production starts
 
+if an invocation carries a reference time that is not a date and time with a time zone
+  then submission raises an argument error naming the reference time and its rejected value
+  and no production starts
+
 when Reflection production and Destination delivery succeed
   then the artefact is written once through the declared Destination output
   and the callback receives the invocation identifier, artefact, and delivered outcome
+  while the invocation carries a reference time
+    then delivery supplies that reference time with the artefact
+  while the invocation carries no reference time
+    then delivery supplies no reference time
 
 if Reflection production fails without a retryable server or non-retryable client status
   then no Destination output is attempted and the callback receives the production failure
