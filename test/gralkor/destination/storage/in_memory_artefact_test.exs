@@ -327,6 +327,39 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
     end
   end
 
+  describe "when in-memory Destination storage is searched with both an earliest creation time and an earliest event time" do
+    test "then an episode is returned only when it was stored at or after the earliest creation time and its reference time, else the time it was stored, is at or after the earliest event time" do
+      bound = seed_event_times()
+
+      assert {:ok, %{facts: facts, episodes: episodes}} =
+               event_time_search(bound, since: DateTime.add(bound, 1800))
+
+      assert episode_contents(episodes) == ["beta stored recently"]
+      assert Enum.map(facts, & &1.fact) == ["beta stored recently"]
+    end
+
+    test "and both times restrict the episodes whichever of the two is later" do
+      bound = seed_event_times()
+      happened_since = DateTime.add(bound, 1800)
+
+      assert {:ok, %{episodes: episodes}} =
+               event_time_search(happened_since, since: DateTime.add(bound, -7200))
+
+      assert episode_contents(episodes) == ["alpha told recently", "beta stored recently"]
+
+      assert {:ok, %{episodes: episodes}} =
+               event_time_search(happened_since, since: DateTime.add(bound, -1800))
+
+      assert episode_contents(episodes) == ["beta stored recently"]
+
+      assert {:ok, %{episodes: [%{artefact: %{id: "new-review"}}, %{content: "beta stored recently"}]}} =
+               event_time_search(DateTime.add(bound, -7200), since: bound)
+
+      assert {:ok, %{episodes: [%{content: "beta stored recently"}]}} =
+               event_time_search(bound, since: DateTime.add(bound, 1800))
+    end
+  end
+
   # One Destination holding an artefact stored before the returned time, an
   # artefact stored after it, and episodes whose reference time, or else whose
   # storing time, lies before or after it.
