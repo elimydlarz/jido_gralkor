@@ -476,6 +476,16 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
   defp artefact(id, payload),
     do: %Artefact{id: id, payload: payload}
 
+  defp happened_since_artefacts(destination, happened_since) do
+    with {:ok, %{episodes: episodes}} <-
+           InMemory.search(destination, "operator-one", "",
+             limits: Gralkor.Search.limits(),
+             happened_since: happened_since
+           ) do
+      {:ok, Enum.map(episodes, &struct!(Artefact, &1.artefact))}
+    end
+  end
+
   defp searched_artefacts(destination) do
     with {:ok, %{episodes: episodes}} <-
            InMemory.search(destination, "operator-one", "", limits: Gralkor.Search.limits()) do
