@@ -664,6 +664,118 @@ defmodule JidoGralkor.RuntimeTest do
     end
   end
 
+  describe "when Reflection production and Destination delivery succeed > while the invocation carries a reference time" do
+    test "then delivery supplies that reference time with the artefact" do
+      test_pid = self()
+      artefact = Gralkor.Artefact.new("told-of", %{})
+      told_of = ~U[2025-11-10 18:32:05Z]
+
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts -> {:ok, artefact} end,
+        deliver_artefact: fn output, "review", "operator-one", ^artefact, opts ->
+          send(test_pid, {:delivered, output.destination.name, opts})
+          :ok
+        end
+      )
+
+      for invocation <- [
+            Map.put(invocation("told-of-atom"), :reference_time, told_of),
+            Map.put(invocation("told-of-string"), "reference_time", told_of)
+          ] do
+        assert {:ok, _} =
+                 Runtime.submit_reflection(
+                   self(),
+                   "review",
+                   invocation,
+                   &send(test_pid, {:reflection_callback, &1}),
+                   []
+                 )
+
+        assert_receive {:delivered, "reviews", [reference_time: ^told_of]}
+        assert_receive {:reflection_callback, %{outcome: :delivered}}
+      end
+    end
+  end
+
+  describe "when Reflection production and Destination delivery succeed > while the invocation carries no reference time" do
+    test "then delivery supplies no reference time" do
+      test_pid = self()
+      artefact = Gralkor.Artefact.new("untimed", %{})
+
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts -> {:ok, artefact} end,
+        deliver_artefact: fn _output, "review", "operator-one", ^artefact, opts ->
+          send(test_pid, {:delivered, opts})
+          :ok
+        end
+      )
+
+      for invocation <- [
+            invocation("untimed"),
+            Map.put(invocation("explicitly-untimed"), :reference_time, nil)
+          ] do
+        assert {:ok, _} =
+                 Runtime.submit_reflection(
+                   self(),
+                   "review",
+                   invocation,
+                   &send(test_pid, {:reflection_callback, &1}),
+                   []
+                 )
+
+        assert_receive {:delivered, []}
+        assert_receive {:reflection_callback, %{outcome: :delivered}}
+      end
+    end
+  end
+
+  describe "if an invocation carries a reference time that is not a date and time with a time zone" do
+    test "then submission raises an argument error naming the reference time and its rejected value" do
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts -> {:error, :unexpected_production} end
+      )
+
+      for value <- ["2025-11-10T18:32:00Z", ~N[2025-11-10 18:32:00], ~D[2025-11-10]] do
+        error =
+          assert_raise ArgumentError, fn ->
+            Runtime.submit_reflection(
+              self(),
+              "review",
+              Map.put(invocation("bad-time"), :reference_time, value),
+              fn _ -> :ok end,
+              []
+            )
+          end
+
+        assert error.message =~ "reference_time"
+        assert error.message =~ inspect(value)
+      end
+    end
+
+    test "and no production starts" do
+      parent = self()
+
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts ->
+          send(parent, :production_started)
+          {:error, :unexpected_production}
+        end
+      )
+
+      assert_raise ArgumentError, fn ->
+        Runtime.submit_reflection(
+          self(),
+          "review",
+          Map.put(invocation("bad-time"), "reference_time", "yesterday"),
+          fn _ -> :ok end,
+          []
+        )
+      end
+
+      refute_receive :production_started
+    end
+  end
+
   describe "if Reflection production fails without a retryable server or non-retryable client status" do
     test "then no Destination output is attempted and the callback receives the production failure" do
       test_pid = self()
