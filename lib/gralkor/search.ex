@@ -100,7 +100,8 @@ defmodule Gralkor.Search do
   after it, whenever that memory was written:
 
   * an episode by its reference time (`valid_at`): the `reference_time` given
-    to `Gralkor.Ingest`, else the time it was written;
+    to `Gralkor.Ingest`, to `Gralkor.Destination.Storage.put_artefact/5`, or
+    on a Reflection invocation, else the time it was written;
   * a fact by the time it became true (`valid_at`), else the reference time of
     the episode it was drawn from, else its creation time;
   * an entity by its creation time, because an entity records no other time.
