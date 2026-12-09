@@ -99,7 +99,7 @@ defmodule JidoGralkor.Runtime do
          reflection_supervisor: reflection_supervisor,
          run_reflection: Keyword.get(opts, :run_reflection, &Runner.run/3),
          deliver_artefact:
-           Keyword.get(opts, :deliver_artefact, &DestinationStorage.put_artefact/4)
+           Keyword.get(opts, :deliver_artefact, &DestinationStorage.put_artefact/5)
        }}
     else
       {:error, reason} -> {:stop, reason}
