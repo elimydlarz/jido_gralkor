@@ -100,7 +100,8 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
           :upgrade_partial,
           :preclaim_incomplete,
           :legacy_preclaim_incomplete,
-          :shared
+          :shared,
+          :reference_time
         ],
         &{__MODULE__, &1}
       )
