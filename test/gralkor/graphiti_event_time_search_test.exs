@@ -355,6 +355,20 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     end
   end
 
+  describe "when a memory search, which names no group, runs without vector indexes > where both times are supplied > while the facts' reference times have no range index, as while FalkorDB rebuilds the facts' index after an upgrade" do
+    setup [:start_real_embedded_pool, :seed_without_vector_indexes, :drop_reference_time_index]
+
+    test "then the fact query reads through a range index only the facts created at or after the earliest creation time, whichever time is later",
+         %{instance: instance} do
+      assert_creation_time_read_through_index(instance)
+    end
+
+    test "and the fact query returns, in order, what the graph library's own query returns",
+         %{instance: instance} do
+      assert_both_times_fact_query_matches_own(instance)
+    end
+  end
+
   defp assert_both_times_applied_to_lookups(instance) do
     for {kind, restriction} <- both_times_searches() do
       {_found, sent} = run(instance, "recorded(lambda: #{kind}(#{restriction}, group_ids=None))")
@@ -432,6 +446,22 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       earlier_clauses = Enum.filter(served, fn {clause, _} -> clause =~ earlier end)
       assert earlier_clauses != [], restriction
       refute Enum.any?(earlier_clauses, fn {_, indexed} -> indexed end), restriction
+    end
+  end
+
+  defp assert_creation_time_read_through_index(instance) do
+    refute "reference_time" in fact_index_properties(instance)
+
+    for {restriction, read} <- [
+          {"Filters(since=MID_MAY, happened_since=BOUND)", 6},
+          {"Filters(since=OCTOBER, happened_since=BOUND)", 5},
+          {"Filters(since=BOUND, happened_since=OCTOBER)", 6}
+        ] do
+      served = time_clauses_served_by_index(instance, restriction)
+      assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_since" and indexed end),
+             restriction
+
+      assert fact_index_reads(instance, restriction) == read, restriction
     end
   end
 
@@ -594,6 +624,17 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
   defp conjuncts(<<character::utf8, rest::binary>>, depth, current, found),
     do: conjuncts(rest, depth, current <> <<character::utf8>>, found)
+
+  defp drop_reference_time_index(%{instance: instance}) do
+    graph_query(instance, "DROP INDEX FOR ()-[e:RELATES_TO]-() ON (e.reference_time)")
+
+    assert eventually(fn ->
+             not ("reference_time" in fact_index_properties(instance)) and
+               indexes_operational?(instance)
+           end)
+
+    :ok
+  end
 
   defp seed_without_fact_vector_index(%{pid: pid}) do
     instance = GraphitiPool.for(pid, "events")
