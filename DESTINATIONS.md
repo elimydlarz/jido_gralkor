@@ -196,6 +196,8 @@ A Reflection-written episode carries its whole artefact as structured fields ins
 }
 ```
 
+On Graphiti a Reflection episode also carries `valid_at`, its reference time: the `reference_time` the artefact was stored with (through `Gralkor.Destination.Storage.put_artefact/5`'s `:reference_time` option, or the `reference_time` of the Reflection invocation that delivered it), converted to UTC, else the time of its first write. The first write fixes it; storing the same artefact again with another reference time or none changes nothing.
+
 A Reflection episode appears only once its extraction has durably completed. Reflection payload keys and values retain their stored shape; Graphiti JSON object keys are strings. Only Reflection-provenanced episode bodies are decoded. Lens-authored documents, Jira records, and even text that happens to look like an artefact remain text in `content`. A malformed completed Reflection body returns `{:error, {:invalid_reflection_artefact, reflection_name}}`; search does not return a manufactured partial response. Private graph identities still require the explicit namespace migration described above.
 
 `Gralkor.Client.search/1,2` never applies model presentation or budgeting. Readable presentation is separate: call `JidoGralkor.MemorySearchPresentation.sections/1` explicitly. `memory_search` and legacy `recall` both use it.
