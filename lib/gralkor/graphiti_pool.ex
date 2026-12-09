@@ -1413,6 +1413,11 @@ defmodule Gralkor.GraphitiPool do
       `reference_time` of the facts drawn from it, and the time graphiti
       resolves relative dates in the content against. Without it, the time of
       the write. Anything else raises `ArgumentError` before any graph work.
+      With `:uuid`, the first write of the identified episode fixes its
+      reference time: a repeat of a marked episode changes nothing, and a
+      repeat that resumes an unmarked episode's extraction gives graphiti the
+      stored episode's `valid_at`, whatever reference time or none it
+      supplies.
   """
   @spec add_episode(
           GenServer.server(),
