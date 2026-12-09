@@ -501,15 +501,15 @@ defmodule Gralkor.GraphitiPool do
           # fields (event_times_indexed); otherwise ingested_at does, whose created_at range
           # graphiti always indexes.
           both = kind == 'indexed_fact' and ingested_at is not None and dated_at is not None
-          happened_later = both and dated_at > ingested_at and event_times_indexed
+          dated_later = both and dated_at > ingested_at and event_times_indexed
           if ingested_at is not None:
-              if happened_later:
+              if dated_later:
                   clauses.append(f"coalesce({variable}.created_at, '') >= $gralkor_ingested_at")
               else:
                   clauses.append(f'{variable}.created_at >= $gralkor_ingested_at')
               params['gralkor_ingested_at'] = ingested_at.astimezone(timezone.utc).isoformat()
           if dated_at is not None:
-              if both and not happened_later:
+              if both and not dated_later:
                   clauses.append(
                       f'coalesce({variable}.valid_at, {variable}.reference_time, {variable}.created_at) '
                       '>= $gralkor_dated_at'
@@ -1314,7 +1314,7 @@ defmodule Gralkor.GraphitiPool do
         included_writers = [text(writer) for writer in writers] if writers else []
         rejected_writers = [text(writer) for writer in excluded_writers] if excluded_writers else []
         earliest = text(ingested_at) if ingested_at is not None else None
-        happened = text(dated_at) if dated_at is not None else None
+        dated = text(dated_at) if dated_at is not None else None
         supported_query_terms = [
           word
           for word in sanitize_falkor_fulltext_query(q).split()
@@ -1379,7 +1379,7 @@ defmodule Gralkor.GraphitiPool do
               writers=included_writers or None,
               excluded_writers=rejected_writers or None,
               ingested_at=earliest,
-              dated_at=happened,
+              dated_at=dated,
             )
           else:
             search_filter = SearchFilters(node_labels=labels, edge_types=types)
@@ -1436,7 +1436,7 @@ defmodule Gralkor.GraphitiPool do
   end
 
   defp time_text(nil), do: nil
-  defp time_text(%DateTime{} = ingested_at), do: DateTime.to_iso8601(ingested_at)
+  defp time_text(%DateTime{} = time), do: DateTime.to_iso8601(time)
 
   defp episode_map(%{} = m) do
     episode = %{
