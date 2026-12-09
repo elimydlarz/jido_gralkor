@@ -195,8 +195,14 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
     end
   end
 
-  describe "where Graphiti stores a Destination artefact output > when an artefact is written again with another reference time or none > while its first write's extraction did not complete" do
-    test "then extraction resumes with the reference time of its first write and its episode keeps that time" do
+  describe "where Graphiti stores a Destination artefact output > when an artefact is written again with another reference time or none > while its first write failed before its claim-fenced transaction committed" do
+    test "then the later write is the first stored write and its episode is valid at the later write's reference time" do
+      assert_verified(:reference_time, &assert_reference_time_contract/0)
+    end
+  end
+
+  describe "where Graphiti stores a Destination artefact output > when an artefact is written again with another reference time or none > while its episode exists without durable extraction completion" do
+    test "then extraction resumes with the stored episode's reference time and its episode keeps that time" do
       assert_verified(:reference_time, &assert_reference_time_contract/0)
     end
   end
