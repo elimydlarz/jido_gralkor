@@ -5,9 +5,14 @@ when in-memory Destination storage receives a new artefact
   and exact lookup returns that artefact
   and Destination search returns it in insertion order
 
+when in-memory Destination storage receives a new artefact with a reference time
+  then a search with an earliest event time compares that reference time, not the time the artefact was stored
+  and a search with an earliest creation time compares the time the artefact was stored
+
 when in-memory Destination storage receives the same artefact identifier and immutable content repeatedly
   then every write succeeds
   and exact lookup and Destination search retain exactly one copy at its original position
+  and the stored artefact keeps the reference time of its first write, whatever reference time or none a later write supplies
 
 when in-memory Destination storage receives an existing artefact identifier with different immutable content
   then the write returns an artefact conflict
