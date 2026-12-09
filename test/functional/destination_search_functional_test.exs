@@ -921,23 +921,39 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
              ]
     end
 
-    test "and results either time rejects cannot consume any per-Destination limit" do
-      start_native_graph() |> seed_event_times(60)
+    test "and results that only one of the times rejects cannot consume any per-Destination limit, whichever is later" do
+      start_native_graph() |> seed_event_times(0) |> seed_one_time_fillers(60)
 
+      # Each filler set alone fills every fact and episode limit the other time admits it to.
+      assert {:ok, [%{facts: facts, episodes: episodes}]} = event_time_search()
+      assert length(facts) == 50
+      assert length(episodes) == 15
+
+      assert {:ok, [%{facts: facts, episodes: episodes}]} =
+               search(query: "amber", destinations: ["first"], since: ~U[2026-05-15 00:00:00Z])
+
+      assert length(facts) == 50
+      assert length(episodes) == 15
+
+      # The earliest event time is the later one.
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
                event_time_search(since: ~U[2026-05-15 00:00:00Z])
 
       assert fact_texts(facts) == recent_event_fact_texts() -- ["amber fact planned early"]
       assert length(nodes) == 2
-      assert length(episodes) == 2
+      assert episode_contents(episodes) == ["amber recent event", "amber recent event in august"]
 
-      assert {:ok, [%{facts: facts}]} = event_time_search(since: ~U[2026-10-01 00:00:00Z])
+      # The earliest creation time is the later one.
+      assert {:ok, [%{facts: facts, episodes: episodes}]} =
+               event_time_search(since: ~U[2026-10-01 00:00:00Z])
 
       assert fact_texts(facts) == [
                "amber fact created recently",
                "amber fact told recently",
                "amber fact true recently"
              ]
+
+      assert episode_contents(episodes) == ["amber recent event"]
     end
   end
 
@@ -2015,6 +2031,48 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       None
       """,
       %{"database" => database, "older" => older}
+    )
+
+    graph
+  end
+
+  # `count` episodes and facts that only the earliest creation time rejects
+  # (created on 2026-05-01, telling of August, through `valid_at` or, for half
+  # the facts, only their episode's reference time) and `count` that only the
+  # earliest event time rejects (created on 2026-11-01, telling of 2026-01-01),
+  # for an earliest creation time of 2026-05-15 or 2026-10-01 and an earliest
+  # event time of 2026-06-01. Each matches the query more strongly than any
+  # other memory.
+  defp seed_one_time_fillers(%{database: database} = graph, count) do
+    Pythonx.eval(
+      """
+      graph = database.select_graph('g_' + b'first'.hex())
+      group = 'g_' + b'first'.hex()
+      old = '2026-01-01T00:00:00+00:00'
+      august = '2026-08-01T00:00:00+00:00'
+      created = '2026-11-01T00:00:00+00:00'
+      early = '2026-05-01T00:00:00+00:00'
+      alpha = ['lens:first-alpha']
+      graph.query(
+        'UNWIND $rows AS r '
+        'CREATE (:Episodic {uuid: r[0], name: r[0], group_id: $group, source: \\'text\\', source_description: \\'notes\\', '
+        'content: r[0], entity_edges: [], valid_at: r[1], created_at: r[2], _gralkor_writers: $alpha})',
+        {'group': group, 'alpha': alpha, 'rows':
+          [['amber amber added early event ' + str(i), august, early] for i in range(count)]
+          + [['amber amber told of long ago event ' + str(i), old, created] for i in range(count)]},
+      )
+      graph.query(
+        'UNWIND $rows AS r '
+        'MATCH (n:Entity {uuid: \\'amber new entity\\'}) '
+        'CREATE (n)-[e:RELATES_TO {uuid: r[0], name: \\'OWNS\\', fact: r[0], episodes: [], group_id: $group, created_at: r[3], _gralkor_writers: $alpha}]->(n) '
+        'SET e.valid_at = r[1], e.reference_time = r[2], e.fact_embedding = vecf32([0.1, 0.2, 0.3])',
+        {'group': group, 'alpha': alpha, 'rows':
+          [['amber amber added early fact ' + str(i), august if i % 2 else None, august, early] for i in range(count)]
+          + [['amber amber told of long ago fact ' + str(i), old if i % 2 else None, old, created] for i in range(count)]},
+      )
+      None
+      """,
+      %{"database" => database, "count" => count}
     )
 
     graph

@@ -78,7 +78,7 @@ when a caller searches memory
   where both an earliest creation time and an earliest event time are supplied
     then a result is returned only when it was created at or after the earliest creation time and tells of a time at or after the earliest event time
     and both times restrict the results whichever of the two is later
-    and results either time rejects cannot consume any per-Destination limit
+    and results that only one of the times rejects cannot consume any per-Destination limit, whichever is later
 
 when a search names a writer
   then `lens:<name>` names the Lens of that name
