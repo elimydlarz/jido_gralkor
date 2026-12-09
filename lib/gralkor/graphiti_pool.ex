@@ -675,7 +675,7 @@ defmodule Gralkor.GraphitiPool do
                       group_ids, limit, min_score,
                   )
               falkordb_only(driver)
-              fact_clauses, params = writer_clauses('e', search_filter, 'fact')
+              fact_clauses, params = writer_clauses('e', search_filter, 'indexed_fact')
               own_queries, own_params = own_edge_constructor(search_filter, driver.provider)
               entity_clauses = ['n:Entity', 'm:Entity'] + label_disjunction(list(own_queries), search_filter, driver.provider)
               params.update(own_params)
