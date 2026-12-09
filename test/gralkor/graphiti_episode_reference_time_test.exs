@@ -280,16 +280,6 @@ defmodule Gralkor.GraphitiEpisodeReferenceTimeTest do
     Pythonx.decode(value)
   end
 
-  defp clear_completion(graphiti, uuid) do
-    Pythonx.eval(
-      """
-      u = uuid.decode('utf-8') if isinstance(uuid, (bytes, bytearray)) else uuid
-      g.driver._gralkor_completed_episode_uuids.discard(u)
-      """,
-      %{"g" => graphiti, "uuid" => uuid}
-    )
-  end
-
   defp rejected_reference_times do
     ["2025-11-10T18:32:00Z", ~N[2025-11-10 18:32:00], ~D[2025-11-10]]
   end
