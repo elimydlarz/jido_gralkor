@@ -189,6 +189,13 @@ when an admitted Reflection completes successfully
   and the submitting consumer's callback eventually receives the same invocation identifier
   and that callback receives the produced artefact and successful delivery outcome
 
+when an admitted Reflection's invocation carries a reference time
+  then its artefact is delivered to its Destination with that reference time
+  and a search by earliest event time finds the artefact by that reference time, not by when it was delivered
+
+if a consumer triggers a Reflection whose invocation carries a reference time that is not a date and time with a time zone
+  then submission raises an argument error naming the reference time before the Reflection is admitted
+
 when independently submitted Reflection invocations are running
   then each invocation progresses without waiting for another invocation
 
