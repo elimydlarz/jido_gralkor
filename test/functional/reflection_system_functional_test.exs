@@ -1408,12 +1408,14 @@ defmodule Gralkor.ReflectionSystemFunctionalTest do
 
   describe "when an admitted Reflection's invocation carries a reference time" do
     test "then its artefact is delivered to its Destination with that reference time" do
-      {agent_server, artefact} = deliver_timed_reflection("timed-delivery")
+      Application.put_env(:jido_gralkor, :destination_storage, OutputProbeStorage)
+      {_agent_server, artefact} = deliver_timed_reflection("timed-delivery")
 
-      expected = Map.from_struct(artefact)
+      assert_receive {:destination_output_delivered, output, "review", "operator-one", ^artefact,
+                      [reference_time: told_of]}
 
-      assert {:ok, [%{destination: "reviews", episodes: [%{artefact: ^expected}]}]} =
-               timed_search(agent_server, ~U[2025-11-10 18:32:05Z])
+      assert output.destination.name == "reviews"
+      assert DateTime.compare(told_of, ~U[2025-11-10 18:32:05Z]) == :eq
     end
 
     test "and a search by earliest event time finds the artefact by that reference time, not by when it was delivered" do
