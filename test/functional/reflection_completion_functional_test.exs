@@ -484,6 +484,108 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
     :ok
   end
 
+  # Artefacts written to embedded FalkorDB through the public Destination storage
+  # with and without a reference time, then written again. Graphiti stands in
+  # for extraction only: it creates and saves the identified episode through
+  # graphiti's own EpisodicNode, records the reference time it receives, and
+  # fails the first extraction of the artefact whose payload asks it to.
+  defp assert_reference_time_contract do
+    reflection = hd(Application.fetch_env!(:jido_gralkor, :reflections))
+    output = Enum.find(reflection.outputs, &(&1.kind == :destination))
+    timed = Artefact.new(Artefact.id_for("operator-one", "timed", "review"), %{"summary" => "t"})
+
+    untimed =
+      Artefact.new(Artefact.id_for("operator-one", "untimed", "review"), %{"summary" => "u"})
+
+    resumed =
+      Artefact.new(Artefact.id_for("operator-one", "resumed", "review"), %{"summary" => "fail"})
+
+    {_pool, graphiti} =
+      start_embedded_graphiti_pool(:reflection_reference_time_graphiti, """
+      class ReferenceTimeGraphiti:
+          def __init__(self):
+              self.driver = FalkorDriver(falkor_db=database, database=gid)
+              self.reference_times = {}
+              self.failed = set()
+
+          async def add_episode(self, **kwargs):
+              from graphiti_core.nodes import EpisodicNode
+              uid = kwargs['uuid']
+              self.reference_times.setdefault(uid, []).append(kwargs['reference_time'].isoformat())
+              episode = await EpisodicNode.get_by_uuid(self.driver, uid)
+              await episode.save(self.driver)
+              if '"fail"' in kwargs['episode_body'] and uid not in self.failed:
+                  self.failed.add(uid)
+                  raise RuntimeError('extraction failed after episode save')
+
+      ReferenceTimeGraphiti()
+      """)
+
+    told_of = DateTime.new!(~D[2025-11-10], ~T[22:32:05], "Etc/UTC")
+    told_of = %{told_of | utc_offset: 4 * 3600, zone_abbr: "+04", time_zone: "Etc/GMT-4"}
+    put = &Gralkor.Destination.Storage.put_artefact(output, reflection.name, "operator-one", &1, &2)
+    graphiti_storage = [storage: Gralkor.Destination.Storage.Graphiti]
+
+    # A new artefact with a reference time is valid at that time in UTC.
+    assert :ok = put.(timed, [reference_time: told_of] ++ graphiti_storage)
+    assert stored_valid_at(graphiti, timed.id) == "2025-11-10T18:32:05+00:00"
+
+    # A new artefact without one is valid at the time of the write.
+    before = DateTime.utc_now()
+    assert :ok = put.(untimed, graphiti_storage)
+    {:ok, untimed_at, 0} = DateTime.from_iso8601(stored_valid_at(graphiti, untimed.id))
+    assert DateTime.compare(untimed_at, DateTime.truncate(before, :second)) != :lt
+    assert DateTime.compare(untimed_at, DateTime.utc_now()) != :gt
+
+    # A completed artefact written again with another time, or none, changes nothing.
+    assert :ok = put.(timed, [reference_time: ~U[2026-01-01 00:00:00Z]] ++ graphiti_storage)
+    assert :ok = put.(timed, graphiti_storage)
+    assert stored_valid_at(graphiti, timed.id) == "2025-11-10T18:32:05+00:00"
+    assert received_reference_times(graphiti, timed.id) == ["2025-11-10T18:32:05+00:00"]
+
+    # An artefact whose extraction did not complete resumes with its first time.
+    assert {:error, {:python, "RuntimeError: extraction failed after episode save"}} =
+             put.(resumed, [reference_time: ~U[2025-03-01 09:00:00Z]] ++ graphiti_storage)
+
+    assert :ok = put.(resumed, [reference_time: ~U[2026-01-01 00:00:00Z]] ++ graphiti_storage)
+
+    assert received_reference_times(graphiti, resumed.id) == [
+             "2025-03-01T09:00:00+00:00",
+             "2025-03-01T09:00:00+00:00"
+           ]
+
+    assert stored_valid_at(graphiti, resumed.id) == "2025-03-01T09:00:00+00:00"
+    :ok
+  end
+
+  defp stored_valid_at(graphiti, uuid) do
+    {valid_at, _} =
+      Pythonx.eval(
+        """
+        import asyncio
+        from graphiti_core.nodes import EpisodicNode
+        uid = uuid.decode('utf-8') if isinstance(uuid, (bytes, bytearray)) else uuid
+        asyncio._gralkor_run(EpisodicNode.get_by_uuid(graphiti.driver, uid)).valid_at.isoformat()
+        """,
+        %{"graphiti" => graphiti, "uuid" => uuid}
+      )
+
+    Pythonx.decode(valid_at)
+  end
+
+  defp received_reference_times(graphiti, uuid) do
+    {times, _} =
+      Pythonx.eval(
+        """
+        uid = uuid.decode('utf-8') if isinstance(uuid, (bytes, bytearray)) else uuid
+        graphiti.reference_times.get(uid, [])
+        """,
+        %{"graphiti" => graphiti, "uuid" => uuid}
+      )
+
+    Pythonx.decode(times)
+  end
+
   defp fresh_graph_effects(graphiti, artefact_id) do
     {effects, _} =
       Pythonx.eval(
