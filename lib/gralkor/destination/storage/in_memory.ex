@@ -63,10 +63,10 @@ defmodule Gralkor.Destination.Storage.InMemory do
     limits = Keyword.fetch!(opts, :limits)
     included = Keyword.get(opts, :writers, [])
     excluded = Keyword.get(opts, :excluded_writers, [])
-    since = Keyword.get(opts, :since)
-    happened_since = Keyword.get(opts, :happened_since)
+    ingested_at = Keyword.get(opts, :ingested_at)
+    dated_at = Keyword.get(opts, :dated_at)
     admitted? = &Search.admitted?([&1], included, excluded)
-    in_time? = &(stored_since?(&1, since) and happened_since?(&1, happened_since))
+    in_time? = &(ingested_at?(&1, ingested_at) and dated_at?(&1, dated_at))
 
     episodes =
       destination
@@ -89,16 +89,16 @@ defmodule Gralkor.Destination.Storage.InMemory do
      }}
   end
 
-  defp stored_since?(_stored, nil), do: true
+  defp ingested_at?(_stored, nil), do: true
 
-  defp stored_since?(%{stored_at: stored_at}, since),
-    do: DateTime.compare(stored_at, since) != :lt
+  defp ingested_at?(%{stored_at: stored_at}, ingested_at),
+    do: DateTime.compare(stored_at, ingested_at) != :lt
 
-  defp happened_since?(_stored, nil), do: true
+  defp dated_at?(_stored, nil), do: true
 
-  defp happened_since?(stored, happened_since) do
+  defp dated_at?(stored, dated_at) do
     told_of = Map.get(stored, :reference_time) || stored.stored_at
-    DateTime.compare(told_of, happened_since) != :lt
+    DateTime.compare(told_of, dated_at) != :lt
   end
 
   defp writer(%{lens: lens}), do: "lens:" <> lens

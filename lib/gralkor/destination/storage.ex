@@ -12,12 +12,12 @@ defmodule Gralkor.Destination.Storage do
 
   Options: `:limits` (`%{facts:, nodes:, episodes:}`, required), `:entity_types`,
   `:edge_types`, `:writers`, and `:excluded_writers` (optional lists of writer
-  names, see `Gralkor.Search`), `:since`, and `:happened_since` (optional
+  names, see `Gralkor.Search`), `:ingested_at`, and `:dated_at` (optional
   `DateTime`s). Included `:writers` restrict every kind to what those writers
   produced before ranking and limits; `:excluded_writers` leave out, before
   ranking and limits, the excluded writers' episodes and the facts and
-  entities only they produced; `:since` keeps, before ranking and limits, only
-  the episodes, facts, and entities created at or after it; `:happened_since`
+  entities only they produced; `:ingested_at` keeps, before ranking and limits, only
+  the episodes, facts, and entities created at or after it; `:dated_at`
   keeps, before ranking and limits, only memory that tells of a time at or
   after it (an episode's reference time, a fact's `valid_at`, else its
   episode's reference time, else its creation time, an entity's creation

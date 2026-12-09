@@ -220,8 +220,8 @@ defmodule Gralkor.Client do
       |> put_search_option(:edge_types, request.edge_types)
       |> put_search_option(:writers, writers)
       |> put_search_option(:excluded_writers, excluded_writers)
-      |> put_search_option(:since, request.since)
-      |> put_search_option(:happened_since, request.happened_since)
+      |> put_search_option(:ingested_at, request.ingested_at)
+      |> put_search_option(:dated_at, request.dated_at)
       |> Keyword.put(:limits, Search.limits())
 
     destinations
@@ -289,25 +289,25 @@ defmodule Gralkor.Client do
 
     validate_type_filter!(:entity_types, request.entity_types)
     validate_type_filter!(:edge_types, request.edge_types)
-    validate_since!(request.since)
-    validate_happened_since!(request.happened_since)
+    validate_ingested_at!(request.ingested_at)
+    validate_dated_at!(request.dated_at)
   end
 
-  defp validate_happened_since!(nil), do: :ok
-  defp validate_happened_since!(%DateTime{}), do: :ok
+  defp validate_dated_at!(nil), do: :ok
+  defp validate_dated_at!(%DateTime{}), do: :ok
 
-  defp validate_happened_since!(happened_since) do
+  defp validate_dated_at!(dated_at) do
     raise ArgumentError,
-          "invalid search happened_since (earliest event time) #{inspect(happened_since)}: " <>
+          "invalid search dated_at (earliest event time) #{inspect(dated_at)}: " <>
             "it must be a DateTime, a date and time with a time zone"
   end
 
-  defp validate_since!(nil), do: :ok
-  defp validate_since!(%DateTime{}), do: :ok
+  defp validate_ingested_at!(nil), do: :ok
+  defp validate_ingested_at!(%DateTime{}), do: :ok
 
-  defp validate_since!(since) do
+  defp validate_ingested_at!(ingested_at) do
     raise ArgumentError,
-          "invalid search since (earliest creation time) #{inspect(since)}: " <>
+          "invalid search ingested_at (earliest creation time) #{inspect(ingested_at)}: " <>
             "it must be a DateTime, a date and time with a time zone"
   end
 

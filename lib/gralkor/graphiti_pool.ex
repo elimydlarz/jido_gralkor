@@ -295,8 +295,8 @@ defmodule Gralkor.GraphitiPool do
   #   FalkorDB episode full-text query a per-row check that a writer recorded
   #   in the record's own `_gralkor_writers` is included, and one carrying
   #   `excluded_writers` a check that a recorded writer is not excluded, and one
-  #   carrying `since` a check that the record's own `created_at` is at or after
-  #   it, and one carrying `happened_since` a check that the time the record
+  #   carrying `ingested_at` a check that the record's own `created_at` is at or after
+  #   it, and one carrying `dated_at` a check that the time the record
   #   tells of is at or after it (a fact's `valid_at`, else its `reference_time`,
   #   else its `created_at`, written as a disjunction of the three range-indexed
   #   fields beside the coalesce so that the exact fact query reads facts
@@ -305,21 +305,21 @@ defmodule Gralkor.GraphitiPool do
   #   each before its query's limit. Only the requested writer names,
   #   `lens:` or `reflection:` prefixes, and the time (as the UTC ISO 8601 text
   #   graphiti's FalkorDB driver stores) are passed, never record identifiers;
-  # * with `since` or `happened_since`, fact similarity search reads facts
+  # * with `ingested_at` or `dated_at`, fact similarity search reads facts
   #   through the range indexes of their times before it binds their entities
   #   (with both, only one time in the form a range index serves and the other
   #   checked on each fact read, because FalkorDB pushes both into one index
-  #   query whose cost follows the wider range: `happened_since` when it is the
+  #   query whose cost follows the wider range: `dated_at` when it is the
   #   later and an OPERATIONAL `RELATES_TO` range index serves all three of its
-  #   fields, otherwise `since`), and episode full-text
+  #   fields, otherwise `ingested_at`), and episode full-text
   #   search checks the node the full-text index yields instead of matching it
   #   again;
   # * once the graph's vector index for facts or entities is built, fact and
   #   entity similarity searches read their nearest candidates from it and
   #   filter them in the same query (writer, creation-time and event-time checks
   #   included); they answer with the exact query (graphiti's own, or the
-  #   index-first fact query, kind 'indexed_fact', when `since` or
-  #   `happened_since` is given) when the index gave every candidate asked
+  #   index-first fact query, kind 'indexed_fact', when `ingested_at` or
+  #   `dated_at` is given) when the index gave every candidate asked
   #   for and the last result kept, or with fewer results than the search keeps
   #   any candidate above the minimum, lies beyond the nearest share of them,
   #   where the index's ranking is least exact, or when nothing passed, or when
@@ -435,11 +435,11 @@ defmodule Gralkor.GraphitiPool do
       class WriterSearchFilters(SearchFilters):
           writers: list[str] | None = None
           excluded_writers: list[str] | None = None
-          since: AwareDatetime | None = None
-          happened_since: AwareDatetime | None = None
+          ingested_at: AwareDatetime | None = None
+          dated_at: AwareDatetime | None = None
 
       def event_time_clause(variable, kind):
-          bound = '$gralkor_happened_since'
+          bound = '$gralkor_dated_at'
           if kind == 'entity':
               return f'{variable}.created_at >= {bound}'
           if kind == 'episode':
@@ -452,7 +452,7 @@ defmodule Gralkor.GraphitiPool do
 
       async def fact_event_times_indexed(driver):
           # Whether an OPERATIONAL range index serves every time field the
-          # happened_since disjunction reads. While FalkorDB rebuilds the
+          # dated_at disjunction reads. While FalkorDB rebuilds the
           # RELATES_TO index to add reference_time (after an upgrade from 19.6 or
           # earlier), the old index stays OPERATIONAL without that field and the
           # disjunction scans every fact.
@@ -490,33 +490,33 @@ defmodule Gralkor.GraphitiPool do
               )
               params[names] = [writer for writer in selected if not writer.endswith(':*')]
               params[prefixes] = [writer[:-1] for writer in selected if writer.endswith(':*')]
-          since = getattr(filters, 'since', None)
-          happened_since = getattr(filters, 'happened_since', None)
+          ingested_at = getattr(filters, 'ingested_at', None)
+          dated_at = getattr(filters, 'dated_at', None)
           # In the fact query a range index drives ('indexed_fact'), FalkorDB pushes every
           # indexable time predicate into one index query whose cost follows the wider range,
           # so with both times only one is written in a form a range index serves and the
           # other as a per-row check FalkorDB does not push into the index (the same rows:
-          # each form admits exactly what the other does). happened_since takes the index
+          # each form admits exactly what the other does). dated_at takes the index
           # form only when it is the later time and a range index serves all three of its
-          # fields (event_times_indexed); otherwise since does, whose created_at range
+          # fields (event_times_indexed); otherwise ingested_at does, whose created_at range
           # graphiti always indexes.
-          both = kind == 'indexed_fact' and since is not None and happened_since is not None
-          happened_later = both and happened_since > since and event_times_indexed
-          if since is not None:
+          both = kind == 'indexed_fact' and ingested_at is not None and dated_at is not None
+          happened_later = both and dated_at > ingested_at and event_times_indexed
+          if ingested_at is not None:
               if happened_later:
-                  clauses.append(f"coalesce({variable}.created_at, '') >= $gralkor_since")
+                  clauses.append(f"coalesce({variable}.created_at, '') >= $gralkor_ingested_at")
               else:
-                  clauses.append(f'{variable}.created_at >= $gralkor_since')
-              params['gralkor_since'] = since.astimezone(timezone.utc).isoformat()
-          if happened_since is not None:
+                  clauses.append(f'{variable}.created_at >= $gralkor_ingested_at')
+              params['gralkor_ingested_at'] = ingested_at.astimezone(timezone.utc).isoformat()
+          if dated_at is not None:
               if both and not happened_later:
                   clauses.append(
                       f'coalesce({variable}.valid_at, {variable}.reference_time, {variable}.created_at) '
-                      '>= $gralkor_happened_since'
+                      '>= $gralkor_dated_at'
                   )
               else:
                   clauses.append(event_time_clause(variable, kind))
-              params['gralkor_happened_since'] = happened_since.astimezone(timezone.utc).isoformat()
+              params['gralkor_dated_at'] = dated_at.astimezone(timezone.utc).isoformat()
           return clauses, params
 
       def label_disjunction(queries, filters, provider):
@@ -702,18 +702,18 @@ defmodule Gralkor.GraphitiPool do
               driver, search_vector, source_node_uuid, target_node_uuid, search_filter,
               group_ids, limit, min_score,
           ):
-              if getattr(search_filter, 'since', None) is None and getattr(search_filter, 'happened_since', None) is None:
+              if getattr(search_filter, 'ingested_at', None) is None and getattr(search_filter, 'dated_at', None) is None:
                   return await original(
                       driver, search_vector, source_node_uuid, target_node_uuid, search_filter,
                       group_ids, limit, min_score,
                   )
               falkordb_only(driver)
-              since = getattr(search_filter, 'since', None)
-              happened_since = getattr(search_filter, 'happened_since', None)
+              ingested_at = getattr(search_filter, 'ingested_at', None)
+              dated_at = getattr(search_filter, 'dated_at', None)
               event_times_indexed = (
-                  since is not None
-                  and happened_since is not None
-                  and happened_since > since
+                  ingested_at is not None
+                  and dated_at is not None
+                  and dated_at > ingested_at
                   and await fact_event_times_indexed(driver)
               )
               fact_clauses, params = writer_clauses('e', search_filter, 'indexed_fact', event_times_indexed)
@@ -1230,33 +1230,33 @@ defmodule Gralkor.GraphitiPool do
     * `:excluded_writers` — optional `[String.t()]` writer names. Episodes an
       excluded writer wrote, and edges and nodes only excluded writers
       produced, are rejected; fact sources omit excluded writers' episodes.
-    * `:since` — optional `DateTime`. Only edges, nodes, and episodes whose own
+    * `:ingested_at` — optional `DateTime`. Only edges, nodes, and episodes whose own
       `created_at` is at or after it are admitted.
-    * `:happened_since` — optional `DateTime`. Only edges whose `valid_at`, else
+    * `:dated_at` — optional `DateTime`. Only edges whose `valid_at`, else
       `reference_time`, else `created_at` is at or after it, episodes whose
       `valid_at` (else `created_at`) is, and nodes whose `created_at` is, are
-      admitted. On nodes it is the same check as `:since`: an entity records no
+      admitted. On nodes it is the same check as `:ingested_at`: an entity records no
       time it tells of.
 
   Each is a per-row check the installed `WriterSearchFilters` adds to
   graphiti's node, edge, and FalkorDB episode full-text queries, before their
   limits, and only the requested writer names and time are passed to them.
-  `:since` and `:happened_since` may be given together; both apply to every
+  `:ingested_at` and `:dated_at` may be given together; both apply to every
   query.
 
   Which index serves the time checks (FalkorDB 4.22.1): the exact fact
   similarity query, sent whenever either time is given and the fact vector
   index does not answer, reads facts through the `RELATES_TO` range indexes
-  (`created_at` for `:since`; `valid_at`, `reference_time`, and `created_at`
-  together for `:happened_since`, which needs all three indexed), and with both
+  (`created_at` for `:ingested_at`; `valid_at`, `reference_time`, and `created_at`
+  together for `:dated_at`, which needs all three indexed), and with both
   times only one is written in the index form, the other checked on each fact
-  read: `:happened_since` when it is the later time and a status read
+  read: `:dated_at` when it is the later time and a status read
   (`db.indexes()`) finds an `OPERATIONAL` `RELATES_TO` range index over all
-  three of its fields, otherwise `:since`, whose `created_at` range graphiti
+  three of its fields, otherwise `:ingested_at`, whose `created_at` range graphiti
   always indexes. So while that index lacks `reference_time` (FalkorDB rebuilds
   it in the background for minutes after an upgrade from 19.6 or earlier, the
   old index staying `OPERATIONAL`), a search with both times still reads facts
-  through `created_at`, and only `:happened_since` alone scans every fact
+  through `created_at`, and only `:dated_at` alone scans every fact
   (about 145 ms at 127,000 facts). The exact entity similarity query reads entities through
   `Entity.created_at`, the later of two times bounding the read. Full-text
   queries (facts, entities, episodes) and vector lookups check the times on
@@ -1313,8 +1313,8 @@ defmodule Gralkor.GraphitiPool do
         types = [text(edge_type) for edge_type in edge_types] if edge_types else None
         included_writers = [text(writer) for writer in writers] if writers else []
         rejected_writers = [text(writer) for writer in excluded_writers] if excluded_writers else []
-        earliest = text(since) if since is not None else None
-        happened = text(happened_since) if happened_since is not None else None
+        earliest = text(ingested_at) if ingested_at is not None else None
+        happened = text(dated_at) if dated_at is not None else None
         supported_query_terms = [
           word
           for word in sanitize_falkor_fulltext_query(q).split()
@@ -1378,8 +1378,8 @@ defmodule Gralkor.GraphitiPool do
               edge_types=types,
               writers=included_writers or None,
               excluded_writers=rejected_writers or None,
-              since=earliest,
-              happened_since=happened,
+              ingested_at=earliest,
+              dated_at=happened,
             )
           else:
             search_filter = SearchFilters(node_labels=labels, edge_types=types)
@@ -1417,8 +1417,8 @@ defmodule Gralkor.GraphitiPool do
           "edge_types" => Keyword.get(opts, :edge_types),
           "writers" => Keyword.get(opts, :writers),
           "excluded_writers" => Keyword.get(opts, :excluded_writers),
-          "since" => since_text(Keyword.get(opts, :since)),
-          "happened_since" => since_text(Keyword.get(opts, :happened_since)),
+          "ingested_at" => time_text(Keyword.get(opts, :ingested_at)),
+          "dated_at" => time_text(Keyword.get(opts, :dated_at)),
           "read_timeout_ms" => read_timeout_ms(server)
         }
       )
@@ -1435,8 +1435,8 @@ defmodule Gralkor.GraphitiPool do
     e in Pythonx.Error -> python_failure(e, :search_memory)
   end
 
-  defp since_text(nil), do: nil
-  defp since_text(%DateTime{} = since), do: DateTime.to_iso8601(since)
+  defp time_text(nil), do: nil
+  defp time_text(%DateTime{} = ingested_at), do: DateTime.to_iso8601(ingested_at)
 
   defp episode_map(%{} = m) do
     episode = %{

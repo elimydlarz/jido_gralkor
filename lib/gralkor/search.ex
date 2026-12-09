@@ -6,8 +6,8 @@ defmodule Gralkor.Search do
   read (`destinations`, default every accessible registered Destination), the
   writers whose memory to read (`writers`, default every writer) or to leave
   out (`excluded_writers`, default none), ontology filters (`entity_types`,
-  `edge_types`, default no filter), an earliest creation time (`since`,
-  default none), and an earliest event time (`happened_since`, default
+  `edge_types`, default no filter), an earliest creation time (`ingested_at`,
+  default none), and an earliest event time (`dated_at`, default
   none). The packaged `personal` Destination resolves only to the current
   `operator_id`'s graph.
 
@@ -82,7 +82,7 @@ defmodule Gralkor.Search do
 
   ## Earliest creation time
 
-  `since` is a `DateTime` (a date and time with a time zone). Only episodes,
+  `ingested_at` is a `DateTime` (a date and time with a time zone). Only episodes,
   facts, and entities created at or after it are returned; without it, memory
   created at any time can be returned. On Graphiti the restriction is decided
   from each record's own `created_at`, inside the same graph queries as the
@@ -91,12 +91,12 @@ defmodule Gralkor.Search do
   first extraction even when a later episode restates it. Entity and edge type
   filters and writers further restrict what remains.
 
-  Any other value raises `ArgumentError`, naming `since` and the value, before
+  Any other value raises `ArgumentError`, naming `ingested_at` and the value, before
   any Destination is searched.
 
   ## Earliest event time
 
-  `happened_since` is a `DateTime`. It keeps memory that tells of a time at or
+  `dated_at` is a `DateTime`. It keeps memory that tells of a time at or
   after it, whenever that memory was written:
 
   * an episode by its reference time (`valid_at`): the `reference_time` given
@@ -107,16 +107,16 @@ defmodule Gralkor.Search do
   * an entity by its creation time, because an entity records no other time.
 
   Without it, memory that tells of any time can be returned. On Graphiti the
-  restriction is decided inside the same graph queries as `since` and the
+  restriction is decided inside the same graph queries as `ingested_at` and the
   writer restrictions, before ranking and the per-Destination limits, so
-  memory that tells of an earlier time cannot crowd it out. `since`, entity
+  memory that tells of an earlier time cannot crowd it out. `ingested_at`, entity
   and edge type filters, and writers further restrict what remains. Any other
-  value raises `ArgumentError`, naming `happened_since` and the value, before
+  value raises `ArgumentError`, naming `dated_at` and the value, before
   any Destination is searched.
 
   ## Both times, and what serves them
 
-  `since` and `happened_since` may be given together: every episode, fact,
+  `ingested_at` and `dated_at` may be given together: every episode, fact,
   and entity must pass both. On entities they are the same check (creation
   time), so the later of the two decides.
 
@@ -125,13 +125,13 @@ defmodule Gralkor.Search do
 
   * the exact fact query (sent when the fact vector index is not built, and
     when the lookup leaves too few results) reads facts through the
-    `RELATES_TO` range indexes: `created_at` for `since`, and `valid_at`,
-    `reference_time`, and `created_at` together for `happened_since` (all
+    `RELATES_TO` range indexes: `created_at` for `ingested_at`, and `valid_at`,
+    `reference_time`, and `created_at` together for `dated_at` (all
     three must be indexed, or it scans every fact). With both times, only one
     is written in the form a range index serves and the other is checked on
     each fact read, because FalkorDB otherwise pushes both into one index
-    query whose cost follows the wider range: `happened_since` when it is the
-    later time and all three of its fields are indexed, otherwise `since`
+    query whose cost follows the wider range: `dated_at` when it is the
+    later time and all three of its fields are indexed, otherwise `ingested_at`
     (so a search with both times keeps reading through `created_at` while
     FalkorDB rebuilds the index to add `reference_time` after an upgrade from
     19.6 or earlier);
@@ -144,8 +144,8 @@ defmodule Gralkor.Search do
   Measured on a throwaway FalkorDB 4.22.1 with 127,000 facts, 48,000
   entities, and 13,000 episodes (median server time; see CHANGELOG 19.8.0):
   the exact fact query takes about 1 ms for a 24-hour window and about 0.3 s
-  for a year with either time, and under 1 ms with `since` 24 hours and
-  `happened_since` a year (95 ms before 19.8.0).
+  for a year with either time, and under 1 ms with `ingested_at` 24 hours and
+  `dated_at` a year (95 ms before 19.8.0).
 
   Times are compared as text: graphiti stores them as UTC ISO 8601 with
   `+00:00`, and the search sends the bound in the same form. A record stored
@@ -208,8 +208,8 @@ defmodule Gralkor.Search do
     excluded_writers: [],
     entity_types: [],
     edge_types: [],
-    since: nil,
-    happened_since: nil,
+    ingested_at: nil,
+    dated_at: nil,
     result_type: nil,
     artefact_id: nil,
     max_results: nil,
@@ -222,8 +222,8 @@ defmodule Gralkor.Search do
   One search request. Empty `destinations` means every accessible registered
   Destination; empty `writers` means every writer; empty `excluded_writers`
   means nothing is excluded; empty `entity_types` and `edge_types` mean no
-  filter; a `nil` `since` means memory created at any time; a `nil`
-  `happened_since` means memory that tells of any time. The removed keys
+  filter; a `nil` `ingested_at` means memory created at any time; a `nil`
+  `dated_at` means memory that tells of any time. The removed keys
   must stay `nil`.
   """
   @type t :: %__MODULE__{
@@ -234,8 +234,8 @@ defmodule Gralkor.Search do
           excluded_writers: [String.t()],
           entity_types: [String.t()],
           edge_types: [String.t()],
-          since: DateTime.t() | nil,
-          happened_since: DateTime.t() | nil,
+          ingested_at: DateTime.t() | nil,
+          dated_at: DateTime.t() | nil,
           result_type: nil,
           artefact_id: nil,
           max_results: nil,
