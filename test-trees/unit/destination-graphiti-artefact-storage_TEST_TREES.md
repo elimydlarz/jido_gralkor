@@ -4,6 +4,10 @@ when Graphiti Destination storage receives an artefact
   then it uses the output Destination group, serialized producer-independent artefact content, Reflection source provenance, and output ontology
   and it supplies the artefact identifier as the requested episode UUID
   and it supplies the artefact as a structured record
+  while a reference time is supplied with the artefact
+    then it supplies that reference time unchanged as the episode's reference time
+  while no reference time is supplied with the artefact
+    then it supplies no reference time, so the episode is dated by the time of the write
 
 when Graphiti Destination storage looks up an artefact identifier
   while the matching episode contains that artefact and durable extraction completion is recorded
