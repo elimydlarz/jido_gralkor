@@ -6,9 +6,9 @@ defmodule Gralkor.Search do
   read (`destinations`, default every accessible registered Destination), the
   writers whose memory to read (`writers`, default every writer) or to leave
   out (`excluded_writers`, default none), ontology filters (`entity_types`,
-  `edge_types`, default no filter), an earliest creation time (`ingested_at`,
-  default none), and an earliest event time (`dated_at`, default
-  none). The packaged `personal` Destination resolves only to the current
+  `edge_types`, default no filter), an earliest ingestion time (`ingested_at`: memory
+  ingested at or after it, default any), and an earliest content date
+  (`dated_at`: memory whose content is dated at or after it, default any). The packaged `personal` Destination resolves only to the current
   `operator_id`'s graph.
 
   Every search returns everything relevant: one Graphiti search per selected
@@ -80,10 +80,10 @@ defmodule Gralkor.Search do
   anything else raises `ArgumentError`, naming whether it was included or
   excluded and the value, before any Destination is searched.
 
-  ## Earliest creation time
+  ## Ingested at (earliest creation time)
 
-  `ingested_at` is a `DateTime` (a date and time with a time zone). Only episodes,
-  facts, and entities created at or after it are returned; without it, memory
+  `ingested_at` is a `DateTime` (a date and time with a time zone). Only
+  episodes, facts, and entities ingested (created) at or after it are returned; without it, memory
   created at any time can be returned. On Graphiti the restriction is decided
   from each record's own `created_at`, inside the same graph queries as the
   writer restrictions, before ranking and the per-Destination limits, so older
@@ -94,10 +94,11 @@ defmodule Gralkor.Search do
   Any other value raises `ArgumentError`, naming `ingested_at` and the value, before
   any Destination is searched.
 
-  ## Earliest event time
+  ## Dated at (earliest event time)
 
-  `dated_at` is a `DateTime`. It keeps memory that tells of a time at or
-  after it, whenever that memory was written:
+  `dated_at` is a `DateTime`. It keeps memory whose content is dated at or
+  after it (memory that tells of a time at or after it), whenever that memory
+  was ingested:
 
   * an episode by its reference time (`valid_at`): the `reference_time` given
     to `Gralkor.Ingest`, to `Gralkor.Destination.Storage.put_artefact/5`, or

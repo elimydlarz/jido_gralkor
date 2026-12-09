@@ -3513,8 +3513,12 @@ defmodule Gralkor.GraphitiPoolTest do
         assert queries[kind]["params"] == %{"gralkor_ingested_at" => "2026-06-01T00:00:00+00:00"}
       end
 
-      %{"wrapped" => [query]} = episode_fulltext_queries(%{"ingested_at" => "2026-06-01T00:00:00Z"})
-      assert {admission_at, _} = :binary.match(query["cypher"], "e.created_at >= $gralkor_ingested_at")
+      %{"wrapped" => [query]} =
+        episode_fulltext_queries(%{"ingested_at" => "2026-06-01T00:00:00Z"})
+
+      assert {admission_at, _} =
+               :binary.match(query["cypher"], "e.created_at >= $gralkor_ingested_at")
+
       assert {limit_at, _} = :binary.match(query["cypher"], "LIMIT $limit")
       assert admission_at < limit_at
       assert query["gralkor_ingested_at"] == "2026-06-01T00:00:00+00:00"

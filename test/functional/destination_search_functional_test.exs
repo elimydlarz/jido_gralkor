@@ -676,7 +676,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
 
   describe "when a caller searches memory > where an earliest creation time is supplied" do
     test "then only episodes created at or after that time are returned" do
-      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
+      ingested_at =
+        start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{episodes: episodes}]} = ingested_at_search(ingested_at)
 
@@ -690,14 +691,16 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and only facts created at or after that time are returned" do
-      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
+      ingested_at =
+        start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{facts: facts}]} = ingested_at_search(ingested_at)
       assert fact_texts(facts) == recent_fact_texts()
     end
 
     test "and only entities created at or after that time are returned" do
-      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
+      ingested_at =
+        start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{nodes: nodes}]} = ingested_at_search(ingested_at)
 
@@ -711,7 +714,10 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
 
     test "and results created earlier than that time cannot consume any per-Destination limit" do
       ingested_at =
-        start_native_graph() |> seed_aged_memory(20, 60) |> record_seeded_writers() |> ingested_at()
+        start_native_graph()
+        |> seed_aged_memory(20, 60)
+        |> record_seeded_writers()
+        |> ingested_at()
 
       assert {:ok, [%{facts: unfiltered, nodes: unfiltered_nodes, episodes: unfiltered_episodes}]} =
                search(query: "amber", destinations: ["first"])
@@ -720,7 +726,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert length(unfiltered_nodes) == 20
       assert length(unfiltered_episodes) == 15
 
-      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} = ingested_at_search(ingested_at)
+      assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
+               ingested_at_search(ingested_at)
 
       assert length(facts) == 5
       assert length(nodes) == 4
@@ -728,7 +735,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and entity and edge type filters further restrict the remaining results" do
-      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
+      ingested_at =
+        start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{facts: facts}]} = ingested_at_search(ingested_at, edge_types: ["OWNS"])
 
@@ -750,7 +758,8 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     end
 
     test "and included and excluded writers further restrict the remaining results" do
-      ingested_at = start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
+      ingested_at =
+        start_native_graph() |> seed_aged_memory(2, 2) |> record_seeded_writers() |> ingested_at()
 
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
                ingested_at_search(ingested_at, writers: ["lens:first-alpha"])
@@ -766,7 +775,9 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert node_names(nodes) == ["amber alpha lesson", "amber alpha project"]
 
       assert {:ok, [%{episodes: episodes}]} =
-               ingested_at_search(ingested_at, excluded_writers: ["lens:first-beta", "reflection:review"])
+               ingested_at_search(ingested_at,
+                 excluded_writers: ["lens:first-beta", "reflection:review"]
+               )
 
       assert episode_contents(episodes) == ["amber alpha memory", "amber direct memory"]
       assert artefact_episodes(episodes) == []
@@ -930,7 +941,11 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
       assert length(episodes) == 15
 
       assert {:ok, [%{facts: facts, episodes: episodes}]} =
-               search(query: "amber", destinations: ["first"], ingested_at: ~U[2026-05-15 00:00:00Z])
+               search(
+                 query: "amber",
+                 destinations: ["first"],
+                 ingested_at: ~U[2026-05-15 00:00:00Z]
+               )
 
       assert length(facts) == 50
       assert length(episodes) == 15
@@ -1594,7 +1609,10 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
         assert_raise ArgumentError, fn -> search(ingested_at: ingested_at) end
         refute_receive {:destination_search, _, _, _, _}
 
-        assert_raise ArgumentError, fn -> Client.search(self(), runtime_since_request(ingested_at)) end
+        assert_raise ArgumentError, fn ->
+          Client.search(self(), runtime_since_request(ingested_at))
+        end
+
         refute_receive {:destination_search, _, _, _, _}
       end
     end

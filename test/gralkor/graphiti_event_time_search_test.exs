@@ -513,7 +513,9 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
         ] do
       served = time_clauses_served_by_index(instance, restriction)
 
-      assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_ingested_at" and indexed end),
+      assert Enum.any?(served, fn {clause, indexed} ->
+               clause =~ "$gralkor_ingested_at" and indexed
+             end),
              restriction
 
       assert fact_index_reads(instance, restriction) == read, restriction
@@ -523,7 +525,9 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
   defp assert_equal_times_read_creation_time_through_index(instance) do
     served = time_clauses_served_by_index(instance, "Filters(ingested_at=BOUND, dated_at=BOUND)")
 
-    assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_ingested_at" and indexed end)
+    assert Enum.any?(served, fn {clause, indexed} ->
+             clause =~ "$gralkor_ingested_at" and indexed
+           end)
 
     refute Enum.any?(served, fn {clause, indexed} ->
              clause =~ "$gralkor_dated_at" and indexed
