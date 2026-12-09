@@ -305,8 +305,12 @@ defmodule Gralkor.GraphitiPool do
   #   `lens:` or `reflection:` prefixes, and the time (as the UTC ISO 8601 text
   #   graphiti's FalkorDB driver stores) are passed, never record identifiers;
   # * with `since` or `happened_since`, fact similarity search reads facts
-  #   through the range indexes of their times before it binds their entities, and episode full-text search checks
-  #   the node the full-text index yields instead of matching it again;
+  #   through the range indexes of their times before it binds their entities
+  #   (with both, only the later time in the form a range index serves, the
+  #   earlier checked on each fact read, because FalkorDB pushes both into one
+  #   index query whose cost follows the wider range), and episode full-text
+  #   search checks the node the full-text index yields instead of matching it
+  #   again;
   # * once the graph's vector index for facts or entities is built, fact and
   #   entity similarity searches read their nearest candidates from it and
   #   filter them in the same query; they answer with graphiti's own query (the
