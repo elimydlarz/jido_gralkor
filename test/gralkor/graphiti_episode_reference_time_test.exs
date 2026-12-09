@@ -72,6 +72,208 @@ defmodule Gralkor.GraphitiEpisodeReferenceTimeTest do
     end
   end
 
+  describe "when add_episode receives a reference time with an episode identifier" do
+    test "then the episode created under that identifier is valid at that time in UTC" do
+      {pid, graphiti} = start_identity_pool()
+      at_offset = DateTime.new!(~D[2025-11-10], ~T[22:32:05.250000], "Etc/UTC")
+      at_offset = %{at_offset | utc_offset: 4 * 3600, zone_abbr: "+04", time_zone: "Etc/GMT-4"}
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "timed-episode",
+                 reference_time: at_offset
+               )
+
+      assert stored_valid_at(graphiti, "timed-episode") == "2025-11-10T18:32:05.250000+00:00"
+      GenServer.stop(pid)
+    end
+  end
+
+  describe "when add_episode receives no reference time with an episode identifier" do
+    test "then the episode created under that identifier is valid at the time of the write" do
+      {pid, graphiti} = start_identity_pool()
+      before = DateTime.utc_now()
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "untimed-episode"
+               )
+
+      {:ok, valid_at, 0} = DateTime.from_iso8601(stored_valid_at(graphiti, "untimed-episode"))
+      assert DateTime.compare(valid_at, before) != :lt
+      assert DateTime.compare(valid_at, DateTime.utc_now()) != :gt
+      GenServer.stop(pid)
+    end
+  end
+
+  describe "when add_episode repeats an episode identifier whose episode exists without durable extraction completion" do
+    test "then Graphiti receives the stored episode's valid time as the reference time, whatever reference time or none the repeat supplies" do
+      {pid, graphiti} = start_identity_pool(fail_first_extraction: true)
+      first = ~U[2025-11-10 18:32:05Z]
+
+      assert {:error, {:python, "RuntimeError: response failed after episode save"}} =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "resumed-episode",
+                 reference_time: first
+               )
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "resumed-episode",
+                 reference_time: ~U[2026-01-01 00:00:00Z]
+               )
+
+      clear_completion(graphiti, "resumed-episode")
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "resumed-episode"
+               )
+
+      assert decode(graphiti, "[t.isoformat() for t in g.reference_times]") == [
+               "2025-11-10T18:32:05+00:00",
+               "2025-11-10T18:32:05+00:00",
+               "2025-11-10T18:32:05+00:00"
+             ]
+
+      GenServer.stop(pid)
+    end
+
+    test "and the episode keeps its valid time" do
+      {pid, graphiti} = start_identity_pool(fail_first_extraction: true)
+
+      assert {:error, {:python, _}} =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "resumed-episode",
+                 reference_time: ~U[2025-11-10 18:32:05Z]
+               )
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "resumed-episode",
+                 reference_time: ~U[2026-01-01 00:00:00Z]
+               )
+
+      assert stored_valid_at(graphiti, "resumed-episode") == "2025-11-10T18:32:05+00:00"
+      GenServer.stop(pid)
+    end
+  end
+
+  describe "when add_episode repeats an episode identifier whose extraction is complete" do
+    test "then the add succeeds without extraction, whatever reference time or none the repeat supplies" do
+      {pid, graphiti} = start_identity_pool()
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "complete-episode",
+                 reference_time: ~U[2025-11-10 18:32:05Z]
+               )
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "complete-episode",
+                 reference_time: ~U[2026-01-01 00:00:00Z]
+               )
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "complete-episode"
+               )
+
+      assert decode(graphiti, "g.extractions") == 1
+      GenServer.stop(pid)
+    end
+
+    test "and the episode keeps its valid time" do
+      {pid, graphiti} = start_identity_pool()
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "complete-episode",
+                 reference_time: ~U[2025-11-10 18:32:05Z]
+               )
+
+      assert :ok =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "complete-episode",
+                 reference_time: ~U[2026-01-01 00:00:00Z]
+               )
+
+      assert stored_valid_at(graphiti, "complete-episode") == "2025-11-10T18:32:05+00:00"
+      GenServer.stop(pid)
+    end
+  end
+
+  # A pool whose Graphiti stands in for extraction but creates and saves the
+  # identified episode through graphiti's own EpisodicNode, as graphiti's
+  # add_episode does, against an in-process episode store.
+  defp start_identity_pool(opts \\ []) do
+    {graphiti, _} =
+      Pythonx.eval(
+        """
+        from graphiti_core.errors import NodeNotFoundError
+
+        class _GraphOperations:
+            async def episodic_node_get_by_uuid(self, cls, driver, uuid):
+                if uuid not in driver.episodes:
+                    raise NodeNotFoundError(uuid)
+                return driver.episodes[uuid]
+
+            async def episodic_node_save(self, episode, driver):
+                driver.episodes[episode.uuid] = episode
+
+        class _Driver:
+            def __init__(self):
+                self.graph_operations_interface = _GraphOperations()
+                self.episodes = {}
+
+        class _IdentityGraphiti:
+            def __init__(self, fail_first_extraction):
+                self.driver = _Driver()
+                self.extractions = 0
+                self.reference_times = []
+                self.fail_first_extraction = fail_first_extraction
+
+            async def add_episode(self, **kwargs):
+                from graphiti_core.nodes import EpisodicNode
+                self.extractions += 1
+                self.reference_times.append(kwargs['reference_time'])
+                episode = await EpisodicNode.get_by_uuid(self.driver, kwargs['uuid'])
+                await episode.save(self.driver)
+                if self.fail_first_extraction and self.extractions == 1:
+                    raise RuntimeError('response failed after episode save')
+
+        _IdentityGraphiti(fail_first_extraction)
+        """,
+        %{"fail_first_extraction" => Keyword.get(opts, :fail_first_extraction, false)}
+      )
+
+    start_pool_for(graphiti)
+  end
+
+  defp stored_valid_at(graphiti, uuid) do
+    {value, _} =
+      Pythonx.eval(
+        """
+        u = uuid.decode('utf-8') if isinstance(uuid, (bytes, bytearray)) else uuid
+        g.driver.episodes[u].valid_at.isoformat()
+        """,
+        %{"g" => graphiti, "uuid" => uuid}
+      )
+
+    Pythonx.decode(value)
+  end
+
+  defp clear_completion(graphiti, uuid) do
+    Pythonx.eval(
+      """
+      u = uuid.decode('utf-8') if isinstance(uuid, (bytes, bytearray)) else uuid
+      g.driver._gralkor_completed_episode_uuids.discard(u)
+      """,
+      %{"g" => graphiti, "uuid" => uuid}
+    )
+  end
+
   defp rejected_reference_times do
     ["2025-11-10T18:32:00Z", ~N[2025-11-10 18:32:00], ~D[2025-11-10]]
   end
