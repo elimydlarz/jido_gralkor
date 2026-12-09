@@ -310,6 +310,10 @@ defmodule Gralkor.GraphitiEpisodeReferenceTimeTest do
         %{}
       )
 
+    start_pool_for(graphiti)
+  end
+
+  defp start_pool_for(graphiti) do
     opts = [
       name: nil,
       table: :"reference_time_pool_#{System.unique_integer([:positive])}",
