@@ -299,22 +299,27 @@ defmodule Gralkor.GraphitiPool do
   #   it, and one carrying `happened_since` a check that the time the record
   #   tells of is at or after it (a fact's `valid_at`, else its `reference_time`,
   #   else its `created_at`, written as a disjunction of the three range-indexed
-  #   fields beside the coalesce so FalkorDB reads facts through those indexes;
-  #   an episode's `valid_at`, else its `created_at`; an entity's `created_at`),
+  #   fields beside the coalesce so that the exact fact query reads facts
+  #   through those indexes, while full-text queries and vector lookups check
+  #   it on each hit or candidate; an episode's `valid_at`, else its `created_at`; an entity's `created_at`),
   #   each before its query's limit. Only the requested writer names,
   #   `lens:` or `reflection:` prefixes, and the time (as the UTC ISO 8601 text
   #   graphiti's FalkorDB driver stores) are passed, never record identifiers;
   # * with `since` or `happened_since`, fact similarity search reads facts
   #   through the range indexes of their times before it binds their entities
-  #   (with both, only the later time in the form a range index serves, the
-  #   earlier checked on each fact read, because FalkorDB pushes both into one
-  #   index query whose cost follows the wider range), and episode full-text
+  #   (with both, only one time in the form a range index serves and the other
+  #   checked on each fact read, because FalkorDB pushes both into one index
+  #   query whose cost follows the wider range: `happened_since` when it is the
+  #   later and an OPERATIONAL `RELATES_TO` range index serves all three of its
+  #   fields, otherwise `since`), and episode full-text
   #   search checks the node the full-text index yields instead of matching it
   #   again;
   # * once the graph's vector index for facts or entities is built, fact and
   #   entity similarity searches read their nearest candidates from it and
-  #   filter them in the same query; they answer with graphiti's own query (the
-  #   creation-time one with `since`) when the index gave every candidate asked
+  #   filter them in the same query (writer, creation-time and event-time checks
+  #   included); they answer with the exact query (graphiti's own, or the
+  #   index-first fact query, kind 'indexed_fact', when `since` or
+  #   `happened_since` is given) when the index gave every candidate asked
   #   for and the last result kept, or with fewer results than the search keeps
   #   any candidate above the minimum, lies beyond the nearest share of them,
   #   where the index's ranking is least exact, or when nothing passed, or when
@@ -1244,8 +1249,15 @@ defmodule Gralkor.GraphitiPool do
   index does not answer, reads facts through the `RELATES_TO` range indexes
   (`created_at` for `:since`; `valid_at`, `reference_time`, and `created_at`
   together for `:happened_since`, which needs all three indexed), and with both
-  times only the later one is written in the index form, the earlier checked
-  on each fact read; the exact entity similarity query reads entities through
+  times only one is written in the index form, the other checked on each fact
+  read: `:happened_since` when it is the later time and a status read
+  (`db.indexes()`) finds an `OPERATIONAL` `RELATES_TO` range index over all
+  three of its fields, otherwise `:since`, whose `created_at` range graphiti
+  always indexes. So while that index lacks `reference_time` (FalkorDB rebuilds
+  it in the background for minutes after an upgrade from 19.6 or earlier, the
+  old index staying `OPERATIONAL`), a search with both times still reads facts
+  through `created_at`, and only `:happened_since` alone scans every fact
+  (about 145 ms at 127,000 facts). The exact entity similarity query reads entities through
   `Entity.created_at`, the later of two times bounding the read. Full-text
   queries (facts, entities, episodes) and vector lookups check the times on
   each hit or candidate, so their cost follows the hits (the full-text
