@@ -512,6 +512,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
           {"Filters(since=BOUND, happened_since=OCTOBER)", 6}
         ] do
       served = time_clauses_served_by_index(instance, restriction)
+
       assert Enum.any?(served, fn {clause, indexed} -> clause =~ "$gralkor_since" and indexed end),
              restriction
 
@@ -683,7 +684,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
     graph_query(instance, "DROP INDEX FOR ()-[e:RELATES_TO]-() ON (e.reference_time)")
 
     assert eventually(fn ->
-             not ("reference_time" in fact_index_properties(instance)) and
+             "reference_time" not in fact_index_properties(instance) and
                indexes_operational?(instance)
            end)
 

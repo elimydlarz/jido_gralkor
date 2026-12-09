@@ -330,6 +330,19 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
     end
   end
 
+  describe "when the Journey consumer's Reflection invocation carries a reference time > when it searches for memory created since the triggering that tells of a time since the day before that reference time" do
+    test "then that Reflection's artefact is returned", context do
+      assert artefact_found?(context, :both_times_before_reference_search)
+    end
+  end
+
+  describe "when the Journey consumer's Reflection invocation carries a reference time > when it searches for memory created since the triggering that tells of a time since the day after that reference time" do
+    test "then that Reflection's artefact is not returned", context do
+      assert artefact_found?(context, :both_times_before_reference_search)
+      refute artefact_found?(context, :both_times_after_reference_search)
+    end
+  end
+
   describe "when the Journey consumer ingests a document dated a year ago through a Lens > when it searches for memory that tells of the last thirty days" do
     test "then neither that document's episode nor a fact drawn from it is returned",
          %{adventure: adventure} do
@@ -695,13 +708,18 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
 
     reflection_triggered_at = DateTime.utc_now()
 
+    reflection_reference_time =
+      reflection_triggered_at |> DateTime.add(-30 * 86_400) |> DateTime.truncate(:second)
+
     consumer_reflection_result =
       invoke_reflection_result!(
         agent,
         "published-policy-review",
         @operator_one,
         "journey-published-policy",
-        published_representations
+        published_representations,
+        [],
+        %{reference_time: reflection_reference_time}
       )
 
     consumer_artefact_id =
@@ -727,6 +745,29 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
         fn results ->
           Enum.any?(flatten(results, :artefacts), &(&1.artefact.id == consumer_artefact_id))
         end
+      )
+
+    artefact_query =
+      "#{consumer_artefact_id} private deployment codename Juniper Muscat Kestrel Quito Cedar Amman"
+
+    both_times_before_reference_search =
+      both_times_search_until(
+        agent,
+        reflection_triggered_at,
+        DateTime.add(reflection_reference_time, -86_400),
+        artefact_query,
+        fn results ->
+          Enum.any?(flatten(results, :artefacts), &(&1.artefact.id == consumer_artefact_id))
+        end
+      )
+
+    both_times_after_reference_search =
+      both_times_search_until(
+        agent,
+        reflection_triggered_at,
+        DateTime.add(reflection_reference_time, 86_400),
+        artefact_query,
+        fn _results -> true end
       )
 
     dated_reference_time =
@@ -938,6 +979,9 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
       consumer_returned_artefact: consumer_returned_artefact,
       consumer_reflection_outcome: consumer_reflection_result.outcome,
       since_reflection_search: since_reflection_search,
+      consumer_artefact_id: consumer_artefact_id,
+      both_times_before_reference_search: both_times_before_reference_search,
+      both_times_after_reference_search: both_times_after_reference_search,
       dated_reference_time: dated_reference_time,
       recent_dated_search: recent_dated_search,
       since_reference_dated_search: since_reference_dated_search,
@@ -1001,17 +1045,22 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
          operator_id,
          invocation_id,
          representations,
-         opts \\ []
+         opts \\ [],
+         fields \\ %{}
        ) do
     test_pid = self()
     callback_ref = make_ref()
 
-    invocation = %{
-      id: invocation_id,
-      operator_id: operator_id,
-      invocation_context: %{},
-      representations: representations
-    }
+    invocation =
+      Map.merge(
+        %{
+          id: invocation_id,
+          operator_id: operator_id,
+          invocation_context: %{},
+          representations: representations
+        },
+        fields
+      )
 
     callback = fn result -> send(test_pid, {callback_ref, result}) end
 
@@ -1093,6 +1142,33 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
       Process.sleep(1_000)
       since_search_until(agent, since, query, predicate, attempts - 1)
     end
+  end
+
+  # Searches every Destination operator one can read for memory created at or
+  # after `since` that tells of a time at or after `happened_since`, retrying
+  # until `predicate` holds or attempts run out.
+  defp both_times_search_until(agent, since, happened_since, query, predicate, attempts \\ 60) do
+    assert {:ok, results} =
+             Client.search(agent, %Search{
+               operator_id: @operator_one,
+               query: query,
+               since: since,
+               happened_since: happened_since
+             })
+
+    if predicate.(results) or attempts <= 1 do
+      results
+    else
+      Process.sleep(1_000)
+      both_times_search_until(agent, since, happened_since, query, predicate, attempts - 1)
+    end
+  end
+
+  defp artefact_found?(%{adventure: adventure}, search) do
+    adventure
+    |> Map.fetch!(search)
+    |> flatten(:artefacts)
+    |> Enum.any?(&(&1.artefact.id == adventure.consumer_artefact_id))
   end
 
   defp lens_episodes(results), do: Enum.flat_map(results, & &1.episodes)

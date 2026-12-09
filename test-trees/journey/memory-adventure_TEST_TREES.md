@@ -27,6 +27,12 @@ when the Journey consumer triggers a consumer-defined Reflection with a Destinat
     then that Reflection's artefact is returned
     and no directly written memory is returned
 
+when the Journey consumer's Reflection invocation carries a reference time
+  when it searches for memory created since the triggering that tells of a time since the day before that reference time
+    then that Reflection's artefact is returned
+  when it searches for memory created since the triggering that tells of a time since the day after that reference time
+    then that Reflection's artefact is not returned
+
 when the Journey consumer ingests a document dated a year ago through a Lens
   when it searches for memory that tells of the last thirty days
     then neither that document's episode nor a fact drawn from it is returned
