@@ -102,6 +102,17 @@ defmodule Gralkor.Client do
     end
   end
 
+  @doc """
+  Admits a Reflection invocation and returns its invocation ID at once.
+
+  The invocation is a map with a non-blank `id` and `operator_id`, optional
+  `invocation_context` and `representations`, and an optional
+  `reference_time`: the `DateTime` its artefact tells of, with which the
+  runtime delivers the artefact on every attempt, so the artefact's episode
+  is dated by it rather than by its delivery. A `reference_time` that is not
+  a `DateTime` or `nil` raises `ArgumentError` naming `reference_time` before
+  admission.
+  """
   @spec reflect(runtime_owner(), String.t(), map(), (term() -> any()), keyword()) ::
           {:ok, String.t()} | {:error, term()}
   def reflect(runtime_owner, reflection_name, invocation, callback, opts \\ []) do
