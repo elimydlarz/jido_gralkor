@@ -36,6 +36,8 @@
   | both 24 h / 7 d / 30 d | 0.23 / 2.07 / 18.1 ms | 0.19 / 1.49 / 12.9 ms | 143 / 1,249 / 5,328 |
   | both 1 y | 420 ms (first run 796) | 273 ms (first run 997) | 63,197 |
 
+  The two runs disagree in direction at a year (1-year medians vary by up to 2× between runs), so the change at a year is not measurably better or worse; when the fact vector index is built it answers 1-year windows itself.
+
   The final run compared all 15 changed queries with 19.7.0's (the first run 39): identical rows in the same order. A whole search (wall, every query) with `since` 24 hours and `happened_since` a year took 35.6 ms instead of 116.5 ms without vector indexes and 47.6 ms instead of 142.5 ms with them.
 
 ### Documented
