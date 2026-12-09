@@ -70,6 +70,79 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
       assert {:ok, [^first, ^second]} =
                searched_artefacts(output.destination)
     end
+
+    test "and the stored artefact keeps the reference time of its first write, whatever reference time or none a later write supplies" do
+      output = output()
+      first = artefact("stable-id", %{"summary" => "first"})
+      long_ago = ~U[2020-01-01 00:00:00Z]
+      recently = DateTime.add(DateTime.utc_now(), -60)
+
+      assert :ok =
+               InMemory.put_artefact(output, "review", "operator-one", first,
+                 reference_time: long_ago
+               )
+
+      assert :ok =
+               InMemory.put_artefact(output, "review", "operator-one", first,
+                 reference_time: recently
+               )
+
+      assert :ok = InMemory.put_artefact(output, "review", "operator-one", first)
+
+      assert {:ok, []} = happened_since_artefacts(output.destination, ~U[2021-01-01 00:00:00Z])
+
+      assert {:ok, [^first]} =
+               happened_since_artefacts(output.destination, ~U[2019-12-31 00:00:00Z])
+    end
+  end
+
+  describe "when in-memory Destination storage receives a new artefact with a reference time" do
+    test "then a search with an earliest event time compares that reference time, not the time the artefact was stored" do
+      output = output()
+      told_of_long_ago = artefact("long-ago", %{"summary" => "long ago"})
+      told_of_later = artefact("later", %{"summary" => "later"})
+      long_ago = ~U[2020-01-01 00:00:00Z]
+      later = DateTime.add(DateTime.utc_now(), 3600)
+
+      assert :ok =
+               InMemory.put_artefact(output, "review", "operator-one", told_of_long_ago,
+                 reference_time: long_ago
+               )
+
+      assert :ok =
+               InMemory.put_artefact(output, "review", "operator-one", told_of_later,
+                 reference_time: later
+               )
+
+      assert {:ok, [^told_of_later]} =
+               happened_since_artefacts(output.destination, DateTime.utc_now())
+
+      assert {:ok, [^told_of_long_ago, ^told_of_later]} =
+               happened_since_artefacts(output.destination, long_ago)
+    end
+
+    test "and a search with an earliest creation time compares the time the artefact was stored" do
+      output = output()
+      told_of_long_ago = artefact("long-ago", %{"summary" => "long ago"})
+      before = DateTime.add(DateTime.utc_now(), -1)
+
+      assert :ok =
+               InMemory.put_artefact(output, "review", "operator-one", told_of_long_ago,
+                 reference_time: ~U[2020-01-01 00:00:00Z]
+               )
+
+      assert {:ok, %{episodes: [%{artefact: %{id: "long-ago"}}]}} =
+               InMemory.search(output.destination, "operator-one", "",
+                 limits: Gralkor.Search.limits(),
+                 since: before
+               )
+
+      assert {:ok, %{episodes: []}} =
+               InMemory.search(output.destination, "operator-one", "",
+                 limits: Gralkor.Search.limits(),
+                 since: DateTime.add(DateTime.utc_now(), 3600)
+               )
+    end
   end
 
   describe "when in-memory Destination storage receives an existing artefact identifier with different immutable content" do
