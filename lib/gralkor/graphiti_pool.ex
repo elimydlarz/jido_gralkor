@@ -1194,11 +1194,29 @@ defmodule Gralkor.GraphitiPool do
     * `:happened_since` — optional `DateTime`. Only edges whose `valid_at`, else
       `reference_time`, else `created_at` is at or after it, episodes whose
       `valid_at` (else `created_at`) is, and nodes whose `created_at` is, are
-      admitted.
+      admitted. On nodes it is the same check as `:since`: an entity records no
+      time it tells of.
 
   Each is a per-row check the installed `WriterSearchFilters` adds to
   graphiti's node, edge, and FalkorDB episode full-text queries, before their
   limits, and only the requested writer names and time are passed to them.
+  `:since` and `:happened_since` may be given together; both apply to every
+  query.
+
+  Which index serves the time checks (FalkorDB 4.22.1): the exact fact
+  similarity query, sent whenever either time is given and the fact vector
+  index does not answer, reads facts through the `RELATES_TO` range indexes
+  (`created_at` for `:since`; `valid_at`, `reference_time`, and `created_at`
+  together for `:happened_since`, which needs all three indexed), and with both
+  times only the later one is written in the index form, the earlier checked
+  on each fact read; the exact entity similarity query reads entities through
+  `Entity.created_at`, the later of two times bounding the read. Full-text
+  queries (facts, entities, episodes) and vector lookups check the times on
+  each hit or candidate, so their cost follows the hits (the full-text
+  procedures have no limit) or the 2,000 candidates, not the window. Times
+  are compared as graphiti's stored UTC ISO 8601 text (`+00:00`, the form
+  graphiti 0.31.2 writes and the filter sends); a record stored at another
+  offset or with `Z` would compare wrongly.
   """
   @spec search_memory(
           GenServer.server(),
