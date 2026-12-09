@@ -445,7 +445,28 @@ defmodule Gralkor.GraphitiPool do
               f'AND coalesce({variable}.valid_at, {variable}.reference_time, {variable}.created_at) >= {bound}'
           )
 
-      def writer_clauses(variable, filters, kind):
+      async def fact_event_times_indexed(driver):
+          # Whether an OPERATIONAL range index serves every time field the
+          # happened_since disjunction reads. While FalkorDB rebuilds the
+          # RELATES_TO index to add reference_time (after an upgrade from 19.6 or
+          # earlier), the old index stays OPERATIONAL without that field and the
+          # disjunction scans every fact.
+          records, _, _ = await driver.execute_query(
+              VECTOR_INDEX_STATUS,
+              gralkor_label='RELATES_TO',
+              gralkor_entitytype='RELATIONSHIP',
+              routing_='r',
+          )
+          return any(
+              record['status'] == 'OPERATIONAL'
+              and all(
+                  'RANGE' in ((record['types'] or {}).get(field) or [])
+                  for field in ('valid_at', 'reference_time', 'created_at')
+              )
+              for record in records
+          )
+
+      def writer_clauses(variable, filters, kind, event_times_indexed=False):
           clauses = []
           params = {}
           for field, excluded in (('writers', False), ('excluded_writers', True)):
@@ -468,11 +489,14 @@ defmodule Gralkor.GraphitiPool do
           happened_since = getattr(filters, 'happened_since', None)
           # In the fact query a range index drives ('indexed_fact'), FalkorDB pushes every
           # indexable time predicate into one index query whose cost follows the wider range,
-          # so with both times only the later one is written in a form a range index serves
-          # and the other as a per-row check FalkorDB does not push into the index (the same
-          # rows: each form admits exactly what the other does).
+          # so with both times only one is written in a form a range index serves and the
+          # other as a per-row check FalkorDB does not push into the index (the same rows:
+          # each form admits exactly what the other does). happened_since takes the index
+          # form only when it is the later time and a range index serves all three of its
+          # fields (event_times_indexed); otherwise since does, whose created_at range
+          # graphiti always indexes.
           both = kind == 'indexed_fact' and since is not None and happened_since is not None
-          happened_later = both and happened_since > since
+          happened_later = both and happened_since > since and event_times_indexed
           if since is not None:
               if happened_later:
                   clauses.append(f"coalesce({variable}.created_at, '') >= $gralkor_since")
@@ -679,7 +703,15 @@ defmodule Gralkor.GraphitiPool do
                       group_ids, limit, min_score,
                   )
               falkordb_only(driver)
-              fact_clauses, params = writer_clauses('e', search_filter, 'indexed_fact')
+              since = getattr(search_filter, 'since', None)
+              happened_since = getattr(search_filter, 'happened_since', None)
+              event_times_indexed = (
+                  since is not None
+                  and happened_since is not None
+                  and happened_since > since
+                  and await fact_event_times_indexed(driver)
+              )
+              fact_clauses, params = writer_clauses('e', search_filter, 'indexed_fact', event_times_indexed)
               own_queries, own_params = own_edge_constructor(search_filter, driver.provider)
               entity_clauses = ['n:Entity', 'm:Entity'] + label_disjunction(list(own_queries), search_filter, driver.provider)
               params.update(own_params)
