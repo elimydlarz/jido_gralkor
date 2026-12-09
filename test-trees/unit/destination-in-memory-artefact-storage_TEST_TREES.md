@@ -42,3 +42,7 @@ when in-memory Destination storage is searched with an earliest event time
   and an episode with no reference time is returned only when it was stored at or after that time
   and only facts drawn from those episodes are returned
   and an earliest creation time and included and excluded writers further restrict the remaining episodes
+
+when in-memory Destination storage is searched with both an earliest creation time and an earliest event time
+  then an episode is returned only when it was stored at or after the earliest creation time and its reference time, else the time it was stored, is at or after the earliest event time
+  and both times restrict the episodes whichever of the two is later

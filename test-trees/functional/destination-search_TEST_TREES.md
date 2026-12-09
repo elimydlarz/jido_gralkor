@@ -75,6 +75,11 @@ when a caller searches memory
     and results that tell of an earlier time cannot consume any per-Destination limit
     and an earliest creation time, entity and edge type filters, and included and excluded writers further restrict the remaining results
 
+  where both an earliest creation time and an earliest event time are supplied
+    then a result is returned only when it was created at or after the earliest creation time and tells of a time at or after the earliest event time
+    and both times restrict the results whichever of the two is later
+    and results either time rejects cannot consume any per-Destination limit
+
 when a search names a writer
   then `lens:<name>` names the Lens of that name
   and `reflection:<name>` names the Reflection of that name, whose output is stored in memory
