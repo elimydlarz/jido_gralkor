@@ -833,6 +833,22 @@ defmodule JidoGralkor.Runtime do
     end
   end
 
+  # The invocation's reference time, validated at submission, reaches every
+  # delivery attempt of its artefact unchanged.
+  defp delivery_opts(invocation) do
+    case field(invocation, :reference_time) do
+      nil -> []
+      reference_time -> [reference_time: reference_time]
+    end
+  end
+
+  defp deliver(deliver_artefact, output, name, operator_id, artefact, opts)
+       when is_function(deliver_artefact, 5),
+       do: deliver_artefact.(output, name, operator_id, artefact, opts)
+
+  defp deliver(deliver_artefact, output, name, operator_id, artefact, _opts),
+    do: deliver_artefact.(output, name, operator_id, artefact)
+
   defp report_outcome(owner, callback, outcome) do
     if Process.alive?(owner), do: callback.(outcome), else: :ok
   end
