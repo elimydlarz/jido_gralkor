@@ -1610,7 +1610,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
         refute_receive {:destination_search, _, _, _, _}
 
         assert_raise ArgumentError, fn ->
-          Client.search(self(), runtime_since_request(ingested_at))
+          Client.search(self(), runtime_ingested_at_request(ingested_at))
         end
 
         refute_receive {:destination_search, _, _, _, _}
@@ -1636,7 +1636,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
         refute_receive {:destination_search, _, _, _, _}
 
         assert_raise ArgumentError, fn ->
-          Client.search(self(), %{runtime_since_request(nil) | dated_at: dated_at})
+          Client.search(self(), %{runtime_ingested_at_request(nil) | dated_at: dated_at})
         end
 
         refute_receive {:destination_search, _, _, _, _}
@@ -1663,7 +1663,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     ]
   end
 
-  defp runtime_since_request(ingested_at) do
+  defp runtime_ingested_at_request(ingested_at) do
     %Search{
       operator_id: "operator-one",
       query: "question",
