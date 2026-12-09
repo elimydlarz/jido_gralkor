@@ -104,8 +104,8 @@ Gralkor.Client.search(agent_server, %Gralkor.Search{
   excluded_writers: ["unknown"],           # default: none
   entity_types: ["Commit", "Function"],    # default: no filter
   edge_types: ["CHANGES"],                 # default: no filter
-  ingested_at: ~U[2026-11-13 00:00:00Z],         # default: memory created at any time
-  dated_at: ~U[2026-11-01 00:00:00Z] # default: memory that tells of any time
+  ingested_at: ~U[2026-11-13 00:00:00Z], # default: memory ingested at any time
+  dated_at: ~U[2026-11-01 00:00:00Z]     # default: memory dated at any time
 })
 ```
 
@@ -150,9 +150,9 @@ Every episode is written by exactly one writer, every fact is produced by the wr
 - `excluded_writers` leaves out episodes an excluded writer wrote, and facts and entities produced only by excluded writers; a fact or entity another writer also produced stays, so cross-source relationships survive, and its `sources` omit excluded writers' episodes.
 - Together, a result is returned only when an included writer produced it and a writer that is not excluded produced it.
 
-`ingested_at` is a `DateTime`: only episodes, facts, and entities created at or after it are returned, checked inside the same queries as the writers, before their limits, so older memory cannot use up a limit. A fact keeps the creation time of its first extraction. Any other value raises before any Destination is searched.
+`ingested_at` (when memory was ingested) is a `DateTime`: only episodes, facts, and entities ingested (created) at or after it are returned, checked inside the same queries as the writers, before their limits, so older memory cannot use up a limit. A fact keeps the creation time of its first extraction. Any other value raises before any Destination is searched.
 
-`dated_at` is a `DateTime`: only memory that tells of a time at or after it is returned, whenever it was written. An episode tells of its reference time (the `reference_time` given to `Gralkor.Ingest`, to `Gralkor.Destination.Storage.put_artefact/5`, or on a Reflection invocation, else the time it was written). A fact tells of the time it became true; a fact without one tells of the reference time of the episode it was drawn from, and a fact without either, written before graphiti recorded reference times on facts, tells of its creation time. An entity records no other time, so it is judged by its creation time. The check runs inside the same queries as `ingested_at` and the writers, before their limits. Any other value raises before any Destination is searched.
+`dated_at` (what time memory is dated by its content) is a `DateTime`: only memory whose content is dated at or after it (memory that tells of a time at or after it) is returned, whenever it was ingested. An episode tells of its reference time (the `reference_time` given to `Gralkor.Ingest`, to `Gralkor.Destination.Storage.put_artefact/5`, or on a Reflection invocation, else the time it was written). A fact tells of the time it became true; a fact without one tells of the reference time of the episode it was drawn from, and a fact without either, written before graphiti recorded reference times on facts, tells of its creation time. An entity records no other time, so it is judged by its creation time. The check runs inside the same queries as `ingested_at` and the writers, before their limits. Any other value raises before any Destination is searched.
 
 `ingested_at` and `dated_at` may be given together; every result must pass both. On entities they are the same check, so the later time decides. Which index serves them on Graphiti (FalkorDB 4.22.1):
 
