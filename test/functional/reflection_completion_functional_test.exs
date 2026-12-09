@@ -552,19 +552,68 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
     assert stored_valid_at(graphiti, timed.id) == "2025-11-10T18:32:05+00:00"
     assert received_reference_times(graphiti, timed.id) == ["2025-11-10T18:32:05+00:00"]
 
-    # An artefact whose extraction did not complete resumes with its first time.
+    # A first write that failed before its claim-fenced transaction stored nothing,
+    # so the next write is the first stored write and its time is used.
     assert {:error, {:python, "RuntimeError: extraction failed after episode save"}} =
-             put.(resumed, [reference_time: ~U[2025-03-01 09:00:00Z]] ++ graphiti_storage)
+             put.(failed, [reference_time: ~U[2025-03-01 09:00:00Z]] ++ graphiti_storage)
 
-    assert :ok = put.(resumed, [reference_time: ~U[2026-01-01 00:00:00Z]] ++ graphiti_storage)
+    assert :ok = put.(failed, [reference_time: ~U[2025-04-01 09:00:00Z]] ++ graphiti_storage)
 
-    assert received_reference_times(graphiti, resumed.id) == [
+    assert received_reference_times(graphiti, failed.id) == [
              "2025-03-01T09:00:00+00:00",
-             "2025-03-01T09:00:00+00:00"
+             "2025-04-01T09:00:00+00:00"
            ]
 
-    assert stored_valid_at(graphiti, resumed.id) == "2025-03-01T09:00:00+00:00"
+    assert stored_valid_at(graphiti, failed.id) == "2025-04-01T09:00:00+00:00"
+
+    # An episode stored without durable extraction completion (as written before
+    # claim-fenced transactions existed) resumes with its stored time.
+    seed_unmarked_episode_valid_at(graphiti, resumed, ~U[2025-05-01 09:00:00Z])
+
+    assert :ok = put.(resumed, [reference_time: ~U[2026-01-01 00:00:00Z]] ++ graphiti_storage)
+    assert received_reference_times(graphiti, resumed.id) == ["2025-05-01T09:00:00+00:00"]
+    assert stored_valid_at(graphiti, resumed.id) == "2025-05-01T09:00:00+00:00"
     :ok
+  end
+
+  defp seed_unmarked_episode_valid_at(graphiti, artefact, valid_at) do
+    Pythonx.eval(
+      """
+      import asyncio
+      from datetime import datetime, timezone
+      decode = lambda value: value.decode('utf-8') if isinstance(value, (bytes, bytearray)) else value
+      asyncio._gralkor_run(graphiti.driver.execute_query(
+          '''
+          CREATE (episode:Episodic {
+            uuid: $uuid,
+            name: 'unmarked deterministic episode',
+            group_id: $group_id,
+            source: 'json',
+            source_description: 'reflection:review',
+            content: $content,
+            entity_edges: [],
+            created_at: $created_at,
+            valid_at: $valid_at
+          })
+          RETURN episode.uuid AS uuid
+          ''',
+          uuid=decode(uuid),
+          content=decode(content),
+          group_id=decode(group_id),
+          created_at=datetime.now(timezone.utc),
+          valid_at=datetime.fromisoformat(decode(valid_at)),
+      ))
+      """,
+      %{
+        "graphiti" => graphiti,
+        "uuid" => artefact.id,
+        "content" => Jason.encode!(Map.from_struct(artefact)),
+        "group_id" => Client.sanitize_group_id("observations"),
+        "valid_at" => DateTime.to_iso8601(valid_at)
+      }
+    )
+
+    assert unmarked_episode?(graphiti, artefact.id)
   end
 
   defp stored_valid_at(graphiti, uuid) do
