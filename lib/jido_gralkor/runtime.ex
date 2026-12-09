@@ -67,6 +67,7 @@ defmodule JidoGralkor.Runtime do
   end
 
   def submit_reflection(owner, name, invocation, callback, opts) do
+    Gralkor.Ingest.validate_reference_time!(field(invocation, :reference_time))
     call!(owner, {:submit_reflection, name, invocation, callback, opts})
   end
 
