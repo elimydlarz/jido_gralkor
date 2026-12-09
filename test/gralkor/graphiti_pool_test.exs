@@ -3177,7 +3177,7 @@ defmodule Gralkor.GraphitiPoolTest do
     end
   end
 
-  describe "when a memory search is run for a group > while neither node labels, edge types, included writers, excluded writers, nor an earliest creation time are supplied" do
+  describe "when a memory search is run for a group > while neither node labels, edge types, included writers, excluded writers, an earliest creation time, nor an earliest event time are supplied" do
     test "then the single search's filter leaves every node and edge eligible" do
       {_results, recorded} = memory_search_result()
       assert recorded["filter_class"] == "SearchFilters"
@@ -3741,7 +3741,7 @@ defmodule Gralkor.GraphitiPoolTest do
       end
     end
 
-    test "and the group, the graph library's own filters, the included and excluded writers, and the earliest creation time are applied to what the vector index gives, inside the same query, before the search's limit",
+    test "and the group, the graph library's own filters, the included and excluded writers, and the earliest creation and event times are applied to what the vector index gives, inside the same query, before the search's limit",
          context do
       assert_group_graph_librarys_own_filters_included_excluded_writers_e(context)
     end
@@ -7757,6 +7757,7 @@ defmodule Gralkor.GraphitiPoolTest do
           restriction = Filters(
               edge_types=['OWNS'], node_labels=['Person', 'Team'], writers=['lens:*'],
               excluded_writers=['lens:beta'], since='2026-01-05T00:00:00Z',
+              happened_since='2026-01-05T00:00:00Z',
           )
           facts, sent = await recorded(lambda: search('fact', restriction, 4, 0.6, ['g']))
           rows = await fact_rows(facts)
@@ -7772,7 +7773,8 @@ defmodule Gralkor.GraphitiPoolTest do
           "e.name in $edge_types",
           "(n:Person OR n:Team) AND (m:Person OR m:Team)",
           "e._gralkor_writers",
-          "e.created_at >= $gralkor_since"
+          "e.created_at >= $gralkor_since",
+          "$gralkor_happened_since"
         ] do
       assert cypher =~ clause
     end
@@ -7783,7 +7785,8 @@ defmodule Gralkor.GraphitiPoolTest do
     for clause <- [
           "e.group_id IN $group_ids",
           "e._gralkor_writers",
-          "e.created_at >= $gralkor_since"
+          "e.created_at >= $gralkor_since",
+          "$gralkor_happened_since"
         ] do
       {at, _} = :binary.match(cypher, clause)
       assert at < start_node
@@ -7810,7 +7813,7 @@ defmodule Gralkor.GraphitiPoolTest do
       async def run():
           restriction = Filters(
               node_labels=['Team'], writers=['lens:*'], excluded_writers=['lens:beta'],
-              since='2026-01-05T00:00:00Z',
+              since='2026-01-05T00:00:00Z', happened_since='2026-01-05T00:00:00Z',
           )
           entities, sent = await recorded(lambda: search('entity', restriction, 4, 0.6, ['g']))
           own = await search('entity', restriction, 4, 0.6, ['g'], wrapped=False)
@@ -7832,6 +7835,7 @@ defmodule Gralkor.GraphitiPoolTest do
           "n:Team",
           "n._gralkor_writers",
           "n.created_at >= $gralkor_since",
+          "n.created_at >= $gralkor_happened_since",
           "LIMIT $limit"
         ] do
       assert lookup["cypher"] =~ clause
