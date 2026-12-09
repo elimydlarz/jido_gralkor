@@ -461,12 +461,28 @@ defmodule Gralkor.GraphitiPool do
               params[names] = [writer for writer in selected if not writer.endswith(':*')]
               params[prefixes] = [writer[:-1] for writer in selected if writer.endswith(':*')]
           since = getattr(filters, 'since', None)
-          if since is not None:
-              clauses.append(f'{variable}.created_at >= $gralkor_since')
-              params['gralkor_since'] = since.astimezone(timezone.utc).isoformat()
           happened_since = getattr(filters, 'happened_since', None)
+          # In the fact query a range index drives ('indexed_fact'), FalkorDB pushes every
+          # indexable time predicate into one index query whose cost follows the wider range,
+          # so with both times only the later one is written in a form a range index serves
+          # and the other as a per-row check FalkorDB does not push into the index (the same
+          # rows: each form admits exactly what the other does).
+          both = kind == 'indexed_fact' and since is not None and happened_since is not None
+          happened_later = both and happened_since > since
+          if since is not None:
+              if happened_later:
+                  clauses.append(f"coalesce({variable}.created_at, '') >= $gralkor_since")
+              else:
+                  clauses.append(f'{variable}.created_at >= $gralkor_since')
+              params['gralkor_since'] = since.astimezone(timezone.utc).isoformat()
           if happened_since is not None:
-              clauses.append(event_time_clause(variable, kind))
+              if both and not happened_later:
+                  clauses.append(
+                      f'coalesce({variable}.valid_at, {variable}.reference_time, {variable}.created_at) '
+                      '>= $gralkor_happened_since'
+                  )
+              else:
+                  clauses.append(event_time_clause(variable, kind))
               params['gralkor_happened_since'] = happened_since.astimezone(timezone.utc).isoformat()
           return clauses, params
 
