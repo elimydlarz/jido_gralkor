@@ -107,7 +107,7 @@ defmodule Gralkor.GraphitiEpisodeReferenceTimeTest do
   end
 
   describe "when add_episode repeats an episode identifier whose episode exists without durable extraction completion" do
-    test "then Graphiti receives the stored episode's valid time as the reference time, whatever reference time or none the repeat supplies" do
+    test "then Graphiti receives the stored episode's valid time as the reference time when the repeat supplies a reference time" do
       {pid, graphiti} = start_identity_pool(fail_first_extraction: true)
       first = ~U[2025-11-10 18:32:05Z]
 
@@ -123,19 +123,35 @@ defmodule Gralkor.GraphitiEpisodeReferenceTimeTest do
                  reference_time: ~U[2026-01-01 00:00:00Z]
                )
 
-      clear_completion(graphiti, "resumed-episode")
+      assert decode(graphiti, "[t.isoformat() for t in g.reference_times]") == [
+               "2025-11-10T18:32:05+00:00",
+               "2025-11-10T18:32:05+00:00"
+             ]
+
+      GenServer.stop(pid)
+    end
+
+    test "and Graphiti receives the time of the repeat as the reference time when the repeat supplies none" do
+      {pid, graphiti} = start_identity_pool(fail_first_extraction: true)
+
+      assert {:error, {:python, "RuntimeError: response failed after episode save"}} =
+               GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
+                 uuid: "resumed-episode",
+                 reference_time: ~U[2025-11-10 18:32:05Z]
+               )
+
+      before = DateTime.utc_now()
 
       assert :ok =
                GraphitiPool.add_episode(pid, "global", "fact", "notes", nil,
                  uuid: "resumed-episode"
                )
 
-      assert decode(graphiti, "[t.isoformat() for t in g.reference_times]") == [
-               "2025-11-10T18:32:05+00:00",
-               "2025-11-10T18:32:05+00:00",
-               "2025-11-10T18:32:05+00:00"
-             ]
-
+      [_first, resumed] = decode(graphiti, "[t.isoformat() for t in g.reference_times]")
+      {:ok, resumed, 0} = DateTime.from_iso8601(resumed)
+      assert DateTime.compare(resumed, before) != :lt
+      assert DateTime.compare(resumed, DateTime.utc_now()) != :gt
+      assert stored_valid_at(graphiti, "resumed-episode") == "2025-11-10T18:32:05+00:00"
       GenServer.stop(pid)
     end
 
