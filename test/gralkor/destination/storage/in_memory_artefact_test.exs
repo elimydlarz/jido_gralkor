@@ -327,8 +327,8 @@ defmodule Gralkor.Destination.Storage.InMemoryArtefactTest do
     end
   end
 
-  describe "when in-memory Destination storage is searched with both an earliest creation time and an earliest event time" do
-    test "then an episode is returned only when it was stored at or after the earliest creation time and its reference time, else the time it was stored, is at or after the earliest event time" do
+  describe "when in-memory Destination storage is searched with an earliest creation time and an earliest event time" do
+    test "then only episodes stored at or after the creation time that tell of a time at or after the event time are returned" do
       bound = seed_event_times()
 
       assert {:ok, %{facts: facts, episodes: episodes}} =
