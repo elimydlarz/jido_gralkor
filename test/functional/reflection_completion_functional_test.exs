@@ -503,8 +503,11 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
     untimed =
       Artefact.new(Artefact.id_for("operator-one", "untimed", "review"), %{"summary" => "u"})
 
+    failed =
+      Artefact.new(Artefact.id_for("operator-one", "failed", "review"), %{"summary" => "fail"})
+
     resumed =
-      Artefact.new(Artefact.id_for("operator-one", "resumed", "review"), %{"summary" => "fail"})
+      Artefact.new(Artefact.id_for("operator-one", "resumed", "review"), %{"summary" => "r"})
 
     {_pool, graphiti} =
       start_embedded_graphiti_pool(:reflection_reference_time_graphiti, """
