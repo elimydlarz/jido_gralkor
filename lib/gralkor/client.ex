@@ -111,7 +111,10 @@ defmodule Gralkor.Client do
   runtime delivers the artefact on every attempt, so the artefact's episode
   is dated by it rather than by its delivery. A `reference_time` that is not
   a `DateTime` or `nil` raises `ArgumentError` naming `reference_time` before
-  admission.
+  admission. When the configured `:destination_storage` implements only
+  `put_artefact/4`, an invocation carrying a `reference_time` returns
+  `{:error, {:reference_time_unsupported, module}}` at admission, before any
+  production starts.
   """
   @spec reflect(runtime_owner(), String.t(), map(), (term() -> any()), keyword()) ::
           {:ok, String.t()} | {:error, term()}
