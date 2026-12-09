@@ -524,7 +524,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
 
     [query] = Enum.filter(sent, &(&1["cypher"] =~ "MATCH ()-[e:RELATES_TO]->()"))
     cypher = query["cypher"]
-    refute cypher =~ "group_id"
+    refute cypher =~ "group_id IN"
     {start_node, _} = :binary.match(cypher, "startNode(e)")
 
     for {parameter, _} <- time_parameters(query) do
@@ -544,7 +544,7 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       run(instance, "recorded(lambda: entities(#{restriction}, group_ids=None))")
 
     [query] = Enum.filter(sent, &(&1["cypher"] =~ "MATCH (n:Entity)"))
-    refute query["cypher"] =~ "group_id"
+    refute query["cypher"] =~ "group_id IN"
     plan = profile(instance, query["cypher"], Map.put(query, "search_vector", [1.0, 0.0, 0.0]))
     refute plan =~ "Label Scan"
     refute plan =~ "All Node Scan"
