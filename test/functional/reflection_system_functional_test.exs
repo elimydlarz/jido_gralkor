@@ -1434,7 +1434,9 @@ defmodule Gralkor.ReflectionSystemFunctionalTest do
       agent_server =
         start_supervised!(
           {Jido.AgentServer,
-           agent: AsyncConsumerAgent, id: "reflection-invalid-reference-time", register_global: false}
+           agent: AsyncConsumerAgent,
+           id: "reflection-invalid-reference-time",
+           register_global: false}
         )
 
       assert :ok =

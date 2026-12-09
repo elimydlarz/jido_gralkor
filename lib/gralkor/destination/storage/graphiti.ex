@@ -30,7 +30,14 @@ defmodule Gralkor.Destination.Storage.Graphiti do
   end
 
   @doc false
-  def put_artefact(output, reflection_name, operator_id, %Artefact{} = artefact, opts, add_episode) do
+  def put_artefact(
+        output,
+        reflection_name,
+        operator_id,
+        %Artefact{} = artefact,
+        opts,
+        add_episode
+      ) do
     episode_opts =
       case Keyword.get(opts, :reference_time) do
         nil ->

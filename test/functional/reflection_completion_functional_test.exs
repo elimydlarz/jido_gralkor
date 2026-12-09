@@ -535,7 +535,10 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
 
     told_of = DateTime.new!(~D[2025-11-10], ~T[22:32:05], "Etc/UTC")
     told_of = %{told_of | utc_offset: 4 * 3600, zone_abbr: "+04", time_zone: "Etc/GMT-4"}
-    put = &Gralkor.Destination.Storage.put_artefact(output, reflection.name, "operator-one", &1, &2)
+
+    put =
+      &Gralkor.Destination.Storage.put_artefact(output, reflection.name, "operator-one", &1, &2)
+
     graphiti_storage = [storage: Gralkor.Destination.Storage.Graphiti]
 
     # A new artefact with a reference time is valid at that time in UTC.
