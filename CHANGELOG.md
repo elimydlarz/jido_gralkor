@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [20.0.0] - 2026-12-09
+
+### Changed (breaking)
+- **`%Gralkor.Search{}`'s two time filters are renamed so each says which time it means.**
+  - `since` is now `ingested_at`: it keeps memory ingested (created, `created_at`) at or after the given `DateTime`.
+  - `happened_since` is now `dated_at`: it keeps memory whose content is dated at or after the given `DateTime` (an episode by its `valid_at`, its reference time, else its `created_at`; a fact by its `valid_at`, else its `reference_time`, else its `created_at`; an entity by its `created_at`, the only time it records).
+
+  ```elixir
+  # 19.x
+  %Gralkor.Search{operator_id: id, query: q, since: ~U[2026-11-13 00:00:00Z], happened_since: ~U[2026-11-01 00:00:00Z]}
+  # 20.0
+  %Gralkor.Search{operator_id: id, query: q, ingested_at: ~U[2026-11-13 00:00:00Z], dated_at: ~U[2026-11-01 00:00:00Z]}
+  ```
+
+  Nothing else changes: the same checks, validation, and results; the same graph queries apart from their parameter names (`$gralkor_since` is now `$gralkor_ingested_at`, `$gralkor_happened_since` is now `$gralkor_dated_at`); the same indexes, so an upgrade from 19.7.x or 19.8.0 builds no index and re-indexes nothing. The validation errors name the new fields (`invalid search ingested_at (earliest creation time) …`, `invalid search dated_at (earliest event time) …`). The `Gralkor.Destination.Storage.search/4` options and `Gralkor.GraphitiPool.search_memory/5` options are renamed the same way (`:ingested_at`, `:dated_at`).
+
+  Migration: replace `since:` with `ingested_at:` and `happened_since:` with `dated_at:` in every `%Gralkor.Search{}`, and read `:ingested_at` and `:dated_at` instead of `:since` and `:happened_since` in the search options of any consumer-defined Destination storage. The old names are gone, not deprecated: a `%Gralkor.Search{}` with `since` or `happened_since` fails to compile.
+
 ## [19.8.0] - 2026-12-09
 
 ### Added
