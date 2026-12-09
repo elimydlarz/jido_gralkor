@@ -509,6 +509,7 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
               self.failed = set()
 
           async def add_episode(self, **kwargs):
+              from graphiti_core.graphiti import AddEpisodeResults, add_nodes_and_edges_bulk
               from graphiti_core.nodes import EpisodicNode
               uid = kwargs['uuid']
               self.reference_times.setdefault(uid, []).append(kwargs['reference_time'].isoformat())
@@ -517,6 +518,8 @@ defmodule Gralkor.ReflectionCompletionFunctionalTest do
               if '"fail"' in kwargs['episode_body'] and uid not in self.failed:
                   self.failed.add(uid)
                   raise RuntimeError('extraction failed after episode save')
+              await add_nodes_and_edges_bulk(self.driver, [episode], [], [], [], None)
+              return AddEpisodeResults(episode=episode, episodic_edges=[], nodes=[], edges=[], communities=[], community_edges=[])
 
       ReferenceTimeGraphiti()
       """)
