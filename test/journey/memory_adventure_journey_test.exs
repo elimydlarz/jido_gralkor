@@ -787,7 +787,7 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
       })
 
     since_reference_dated_search =
-      happened_search_until(
+      dated_at_search_until(
         agent,
         DateTime.add(dated_reference_time, -86_400),
         "Saffron outage",
@@ -795,7 +795,7 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
       )
 
     recent_dated_search =
-      happened_search(agent, DateTime.add(DateTime.utc_now(), -30 * 86_400), "Saffron outage")
+      dated_at_search(agent, DateTime.add(DateTime.utc_now(), -30 * 86_400), "Saffron outage")
 
     :ok =
       Client.ingest(agent, %Ingest{
@@ -1175,7 +1175,7 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
 
   # Searches every Destination operator one can read for memory that tells of
   # a time at or after `dated_at`.
-  defp happened_search(agent, dated_at, query) do
+  defp dated_at_search(agent, dated_at, query) do
     assert {:ok, results} =
              Client.search(agent, %Search{
                operator_id: @operator_one,
@@ -1186,14 +1186,14 @@ defmodule Gralkor.MemoryAdventureJourneyTest do
     results
   end
 
-  defp happened_search_until(agent, dated_at, query, predicate, attempts \\ 60) do
-    results = happened_search(agent, dated_at, query)
+  defp dated_at_search_until(agent, dated_at, query, predicate, attempts \\ 60) do
+    results = dated_at_search(agent, dated_at, query)
 
     if predicate.(results) or attempts <= 1 do
       results
     else
       Process.sleep(1_000)
-      happened_search_until(agent, dated_at, query, predicate, attempts - 1)
+      dated_at_search_until(agent, dated_at, query, predicate, attempts - 1)
     end
   end
 

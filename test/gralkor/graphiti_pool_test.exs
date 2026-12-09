@@ -1716,7 +1716,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
         from Widget do
           linked_to Gadget do
-            field(:ingested_at, :string)
+            field(:since, :string)
           end
         end
       end
@@ -6661,7 +6661,7 @@ defmodule Gralkor.GraphitiPoolTest do
 
       from User do
         prefers Preference do
-          field(:ingested_at, :string)
+          field(:since, :string)
         end
       end
     end
