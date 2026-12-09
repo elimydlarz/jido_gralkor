@@ -2734,6 +2734,42 @@ defmodule Gralkor.ReflectionSystemFunctionalTest do
     }
   end
 
+  # A Reflection told of 2025-11-10 18:32:05 UTC, delivered now to the in-memory
+  # `reviews` Destination.
+  defp deliver_timed_reflection(invocation_id) do
+    agent_server =
+      start_supervised!(
+        {Jido.AgentServer, agent: AsyncConsumerAgent, id: invocation_id, register_global: false}
+      )
+
+    assert :ok = Runtime.replace(agent_server, async_reflection_configuration())
+
+    test_pid = self()
+    told_of = DateTime.new!(~D[2025-11-10], ~T[22:32:05], "Etc/UTC")
+    told_of = %{told_of | utc_offset: 4 * 3600, zone_abbr: "+04", time_zone: "Etc/GMT-4"}
+
+    assert {:ok, ^invocation_id} =
+             Client.reflect(
+               agent_server,
+               "review",
+               Map.put(async_reflection_invocation(invocation_id), :reference_time, told_of),
+               &send(test_pid, {:timed_reflection_callback, &1}),
+               inference: fn _ -> {:ok, %{output: %{"summary" => "complete"}}} end
+             )
+
+    assert_receive {:timed_reflection_callback, %{outcome: :delivered, artefact: artefact}}
+    {agent_server, artefact}
+  end
+
+  defp timed_search(agent_server, happened_since) do
+    Client.search(agent_server, %Search{
+      operator_id: "operator-one",
+      query: "complete",
+      destinations: ["reviews"],
+      happened_since: happened_since
+    })
+  end
+
   defp submit_successful_reflection(invocation_id) do
     Application.put_env(:jido_gralkor, :destination_storage, OutputProbeStorage)
 
