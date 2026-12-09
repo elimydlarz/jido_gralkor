@@ -776,6 +776,73 @@ defmodule JidoGralkor.RuntimeTest do
     end
   end
 
+  describe "if an invocation carries a reference time and the configured Destination storage implements only the four-argument put" do
+    setup :configure_four_argument_storage
+
+    test "then submission returns an error naming the reference time and that storage" do
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts -> {:error, :unexpected_production} end
+      )
+
+      assert {:error, {:reference_time_unsupported, JidoGralkor.RuntimeTest.FourArgumentStorage}} =
+               Runtime.submit_reflection(
+                 self(),
+                 "review",
+                 Map.put(invocation("timed"), :reference_time, ~U[2025-11-10 18:32:05Z]),
+                 fn _ -> :ok end,
+                 []
+               )
+    end
+
+    test "and no production starts" do
+      parent = self()
+
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts ->
+          send(parent, :production_started)
+          {:error, :unexpected_production}
+        end
+      )
+
+      assert {:error, _} =
+               Runtime.submit_reflection(
+                 self(),
+                 "review",
+                 Map.put(invocation("timed"), "reference_time", ~U[2025-11-10 18:32:05Z]),
+                 fn _ -> :ok end,
+                 []
+               )
+
+      refute_receive :production_started
+    end
+  end
+
+  describe "if an invocation carries a reference time and the configured Destination storage implements only the four-argument put > while the invocation carries no reference time" do
+    setup :configure_four_argument_storage
+
+    test "then submission is admitted" do
+      parent = self()
+
+      start_runtime(reflection_configuration(),
+        run_reflection: fn _reflection, _invocation, _opts ->
+          send(parent, :production_started)
+          {:error, :unexpected_production}
+        end
+      )
+
+      assert {:ok, "untimed"} =
+               Runtime.submit_reflection(
+                 self(),
+                 "review",
+                 invocation("untimed"),
+                 fn _ -> :ok end,
+                 []
+               )
+
+      assert_receive :production_started
+    end
+  end
+
   describe "if Reflection production fails without a retryable server or non-retryable client status" do
     test "then no Destination output is attempted and the callback receives the production failure" do
       test_pid = self()
@@ -1311,6 +1378,23 @@ defmodule JidoGralkor.RuntimeTest do
        ] ++ seams},
       id: {:owned_runtime, reason}
     )
+  end
+
+  defmodule FourArgumentStorage do
+    def put_artefact(_output, _reflection_name, _operator_id, _artefact), do: :ok
+  end
+
+  defp configure_four_argument_storage(_context) do
+    previous = Application.get_env(:jido_gralkor, :destination_storage)
+    Application.put_env(:jido_gralkor, :destination_storage, FourArgumentStorage)
+
+    on_exit(fn ->
+      if previous,
+        do: Application.put_env(:jido_gralkor, :destination_storage, previous),
+        else: Application.delete_env(:jido_gralkor, :destination_storage)
+    end)
+
+    :ok
   end
 
   defp put_retry_timing(timing) do

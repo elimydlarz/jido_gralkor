@@ -148,6 +148,31 @@ defmodule Gralkor.Destination.StorageTest do
     end
   end
 
+  describe "when a caller asks whether a storage can store an artefact with a reference time" do
+    test "then a storage that implements the five-argument put is supported" do
+      assert :ok = Storage.reference_time_support(storage: FiveArgumentStorage)
+    end
+
+    test "and a storage that implements only the four-argument put is reported with an error naming the reference time and that storage" do
+      assert {:error, {:reference_time_unsupported, FourArgumentStorage}} =
+               Storage.reference_time_support(storage: FourArgumentStorage)
+    end
+
+    test "and without a storage named, the configured Destination storage is the one asked about" do
+      configured =
+        Application.get_env(
+          :jido_gralkor,
+          :destination_storage,
+          Gralkor.Destination.Storage.Graphiti
+        )
+
+      assert Storage.reference_time_support() ==
+               Storage.reference_time_support(storage: configured)
+
+      assert Storage.reference_time_support() == :ok
+    end
+  end
+
   defp rejected_reference_times do
     ["2025-11-10T18:32:00Z", ~N[2025-11-10 18:32:00], ~D[2025-11-10]]
   end
