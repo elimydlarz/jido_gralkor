@@ -1372,7 +1372,7 @@ defmodule Gralkor.GraphitiPool do
 
         async def search_memory():
           search_utils._gralkor_read_timeout.set(read_timeout_ms)
-          if included_writers or rejected_writers or earliest is not None or happened is not None:
+          if included_writers or rejected_writers or earliest is not None or dated is not None:
             search_filter = WriterSearchFilters(
               node_labels=labels,
               edge_types=types,
