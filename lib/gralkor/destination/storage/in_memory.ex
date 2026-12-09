@@ -12,8 +12,16 @@ defmodule Gralkor.Destination.Storage.InMemory do
     do: Agent.start_link(fn -> %{} end, name: Keyword.get(opts, :name, __MODULE__))
 
   @impl true
-  def put_artefact(output, reflection_name, operator_id, artefact) do
+  def put_artefact(output, reflection_name, operator_id, artefact),
+    do: put_artefact(output, reflection_name, operator_id, artefact, [])
+
+  # The first write of an artefact fixes its reference time: a repeated equal
+  # write keeps the stored entry, whatever reference time or none it carries.
+  @impl true
+  def put_artefact(output, reflection_name, operator_id, artefact, opts) when is_list(opts) do
     graph_id = Destination.graph_id(output.destination, operator_id)
+    reference_time = Keyword.get(opts, :reference_time)
+    Gralkor.Ingest.validate_reference_time!(reference_time)
 
     Agent.get_and_update(__MODULE__, fn state ->
       entries = Map.get(state, graph_id, [])
@@ -23,7 +31,8 @@ defmodule Gralkor.Destination.Storage.InMemory do
           entry = %{
             artefact: artefact,
             reflection: reflection_name,
-            stored_at: DateTime.utc_now()
+            stored_at: DateTime.utc_now(),
+            reference_time: reference_time
           }
 
           {:ok, Map.put(state, graph_id, entries ++ [entry])}
