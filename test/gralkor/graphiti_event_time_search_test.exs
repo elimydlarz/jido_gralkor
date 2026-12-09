@@ -291,6 +291,11 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
          %{instance: instance} do
       assert_exact_fallbacks_apply_both_times(instance)
     end
+
+    test "and a lookup that answers alone admits only memory passing both times, whichever is later",
+         %{instance: instance} do
+      assert_lookups_alone_apply_both_times(instance)
+    end
   end
 
   describe "when a memory search, which names no group, runs without vector indexes > where only an earliest creation time is supplied" do
@@ -407,6 +412,55 @@ defmodule Gralkor.GraphitiEventTimeSearchTest do
       assert exact["cypher"] =~ "$gralkor_since", "#{kind} #{restriction}"
       assert exact["cypher"] =~ "$gralkor_happened_since", "#{kind} #{restriction}"
       assert found == expected[restriction][kind], "#{kind} #{restriction}"
+    end
+  end
+
+  # A fact created on 2026-01-01 that tells of August lies nearest the query,
+  # so that only the earliest creation time rejects it. With a limit no larger
+  # than the memory that passes both times, the lookup answers without the
+  # exact query, so every rejection below is the lookup's own.
+  defp assert_lookups_alone_apply_both_times(instance) do
+    graph_query(
+      instance,
+      "MATCH (n:Entity {uuid: 'new-entity'}) " <>
+        "CREATE (n)-[e:RELATES_TO {uuid: 'planned-long-ago', name: 'OWNS', fact: 'planned-long-ago', " <>
+        "group_id: 'g', episodes: [], created_at: '2026-01-01T00:00:00+00:00', " <>
+        "valid_at: '2026-08-01T00:00:00+00:00', _gralkor_writers: ['lens:alpha']}]->(n) " <>
+        "SET e.fact_embedding = vecf32([0.995, 0.0998749, 0.0])"
+    )
+
+    for {search, expected} <- [
+          # happened_since later: planned-long-ago and planned-early fail only since,
+          # true-long-ago and told-long-ago (0.99) only happened_since.
+          {"facts(Filters(since=MID_MAY, happened_since=BOUND), limit=3, group_ids=None)",
+           ["true-recently", "true-in-august", "told-recently"]},
+          # since later: true-in-august (0.89) fails only since, true-long-ago and
+          # told-long-ago only happened_since.
+          {"facts(Filters(since=OCTOBER, happened_since=BOUND), limit=2, group_ids=None)",
+           ["true-recently", "told-recently"]},
+          {"entities(Filters(since=OCTOBER, happened_since=LONG_AGO), limit=1, group_ids=None)",
+           ["new-entity"]},
+          {"entities(Filters(since=LONG_AGO, happened_since=OCTOBER), limit=1, group_ids=None)",
+           ["new-entity"]}
+        ] do
+      {found, sent} = run(instance, "recorded(lambda: #{search})")
+      assert Enum.any?(sent, &(&1["cypher"] =~ "db.idx.vector")), search
+      refute Enum.any?(sent, &(&1["cypher"] =~ "vec.cosineDistance")), search
+      assert found == expected, search
+    end
+
+    for search <- [
+          "Filters(since=MID_MAY, happened_since=BOUND), limit=3, group_ids=None",
+          "Filters(since=OCTOBER, happened_since=BOUND), limit=2, group_ids=None"
+        ] do
+      [wrapped, own] =
+        run(instance, """
+        async def both():
+            return [await facts(#{search}), await facts(#{search}, wrapped=False)]
+        both()
+        """)
+
+      assert wrapped == own, search
     end
   end
 

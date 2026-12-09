@@ -22,6 +22,7 @@ when a search runs with both an earliest creation time and an earliest event tim
   while the graph's vector indexes are built
     then both times are applied to what the vector indexes give, inside the same query, before its limit
     and the exact queries that answer when too few candidates pass apply both times
+    and a lookup that answers alone admits only memory passing both times, whichever is later
 
 when a memory search, which names no group, runs without vector indexes
   where only an earliest creation time is supplied
