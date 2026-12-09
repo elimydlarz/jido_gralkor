@@ -16,7 +16,7 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
       end
 
       assert :ok =
-               Graphiti.put_artefact(output(), "review", "operator-one", artefact, add_episode)
+               Graphiti.put_artefact(output(), "review", "operator-one", artefact, [], add_episode)
 
       assert_receive {:add_episode, "observations", content, "reflection:review",
                       Gralkor.DefaultOntology, _opts}
@@ -37,7 +37,7 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
       end
 
       assert :ok =
-               Graphiti.put_artefact(output(), "review", "operator-one", artefact, add_episode)
+               Graphiti.put_artefact(output(), "review", "operator-one", artefact, [], add_episode)
 
       assert_receive {:add_episode, "observations", _content, "reflection:review",
                       Gralkor.DefaultOntology, opts}
@@ -55,7 +55,7 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
       end
 
       assert :ok =
-               Graphiti.put_artefact(output(), "review", "operator-one", artefact, add_episode)
+               Graphiti.put_artefact(output(), "review", "operator-one", artefact, [], add_episode)
 
       assert_receive {:add_episode, "observations", _content, "reflection:review",
                       Gralkor.DefaultOntology, opts}
@@ -76,6 +76,7 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
                  "review",
                  "operator-one",
                  artefact(),
+                 [],
                  add_episode
                )
     end
@@ -181,7 +182,7 @@ defmodule Gralkor.Destination.Storage.GraphitiArtefactTest do
       get_episode = fn _, _ -> {:error, :storage_unavailable} end
 
       assert {:error, :storage_unavailable} =
-               Graphiti.put_artefact(output(), "review", "operator-one", artefact(), add_episode)
+               Graphiti.put_artefact(output(), "review", "operator-one", artefact(), [], add_episode)
 
       assert {:error, :storage_unavailable} =
                Graphiti.get_artefact(output(), "review", "operator-one", "stable-id", get_episode)
