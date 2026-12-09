@@ -1396,6 +1396,61 @@ defmodule Gralkor.ReflectionSystemFunctionalTest do
     end
   end
 
+  describe "when an admitted Reflection's invocation carries a reference time" do
+    test "then its artefact is delivered to its Destination with that reference time" do
+      {agent_server, artefact} = deliver_timed_reflection("timed-delivery")
+
+      expected = Map.from_struct(artefact)
+
+      assert {:ok, [%{destination: "reviews", episodes: [%{artefact: ^expected}]}]} =
+               timed_search(agent_server, ~U[2025-11-10 18:32:05Z])
+    end
+
+    test "and a search by earliest event time finds the artefact by that reference time, not by when it was delivered" do
+      {agent_server, _artefact} = deliver_timed_reflection("timed-search")
+
+      assert {:ok, [%{destination: "reviews", episodes: []}]} =
+               timed_search(agent_server, ~U[2025-11-10 18:32:06Z])
+
+      assert {:ok, [%{destination: "reviews", episodes: [%{artefact: _}]}]} =
+               timed_search(agent_server, ~U[2025-11-01 00:00:00Z])
+    end
+  end
+
+  describe "if a consumer triggers a Reflection whose invocation carries a reference time that is not a date and time with a time zone" do
+    test "then submission raises an argument error naming the reference time before the Reflection is admitted" do
+      agent_server =
+        start_supervised!(
+          {Jido.AgentServer,
+           agent: AsyncConsumerAgent, id: "reflection-invalid-reference-time", register_global: false}
+        )
+
+      assert :ok =
+               JidoGralkor.Runtime.replace(agent_server, async_reflection_configuration())
+
+      test_pid = self()
+
+      error =
+        assert_raise ArgumentError, fn ->
+          Client.reflect(
+            agent_server,
+            "review",
+            Map.put(async_reflection_invocation(), :reference_time, "2025-11-10T18:32:05Z"),
+            fn result -> send(test_pid, {:reflection_callback, result}) end,
+            inference: fn _ ->
+              send(test_pid, :invalid_reference_time_work_started)
+              {:ok, %{output: %{"summary" => "complete"}}}
+            end
+          )
+        end
+
+      assert error.message =~ "reference_time"
+      assert error.message =~ inspect("2025-11-10T18:32:05Z")
+      refute_receive :invalid_reference_time_work_started
+      refute_receive {:reflection_callback, _}
+    end
+  end
+
   describe "when independently submitted Reflection invocations are running" do
     test "then each invocation progresses without waiting for another invocation" do
       Application.put_env(:jido_gralkor, :destination_storage, OutputProbeStorage)
