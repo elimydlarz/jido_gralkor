@@ -893,7 +893,7 @@ defmodule Gralkor.DestinationSearchFunctionalTest do
     test "and both times restrict the results whichever of the two is later" do
       start_native_graph() |> seed_event_times(0)
 
-      assert {:ok, [%{facts: facts, episodes: episodes}]} = event_time_search()
+      assert {:ok, [%{facts: facts}]} = event_time_search()
       assert "amber fact planned early" in fact_texts(facts)
 
       assert {:ok, [%{facts: facts, nodes: nodes, episodes: episodes}]} =
