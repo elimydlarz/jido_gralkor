@@ -791,11 +791,13 @@ defmodule JidoGralkor.Runtime do
         output = Enum.find(reflection.outputs, &(&1.kind == :destination))
 
         delivery = fn ->
-          state.deliver_artefact.(
+          deliver(
+            state.deliver_artefact,
             output,
             reflection.name,
             field(invocation, :operator_id),
-            artefact
+            artefact,
+            delivery_opts(invocation)
           )
         end
 
