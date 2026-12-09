@@ -127,10 +127,14 @@ defmodule Gralkor.Search do
     when the lookup leaves too few results) reads facts through the
     `RELATES_TO` range indexes: `created_at` for `since`, and `valid_at`,
     `reference_time`, and `created_at` together for `happened_since` (all
-    three must be indexed, or it scans every fact). With both times, only the
-    later one is written in the form a range index serves and the earlier is
-    checked on each fact read, because FalkorDB otherwise pushes both into one
-    index query whose cost follows the wider range;
+    three must be indexed, or it scans every fact). With both times, only one
+    is written in the form a range index serves and the other is checked on
+    each fact read, because FalkorDB otherwise pushes both into one index
+    query whose cost follows the wider range: `happened_since` when it is the
+    later time and all three of its fields are indexed, otherwise `since`
+    (so a search with both times keeps reading through `created_at` while
+    FalkorDB rebuilds the index to add `reference_time` after an upgrade from
+    19.6 or earlier);
   * the exact entity query reads entities through `Entity.created_at`;
   * the fact, entity, and episode full-text queries and the fact and entity
     vector lookups check the times on each full-text hit or vector candidate:
